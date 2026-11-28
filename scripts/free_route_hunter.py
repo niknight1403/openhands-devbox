@@ -231,7 +231,7 @@ def parse_openrouter_free_models(payload: object, min_context: int = DEFAULT_MIN
         if not isinstance(pricing, dict):
             continue
         free = _price_is_zero(pricing.get("prompt")) and _price_is_zero(pricing.get("completion"))
-        if not free and not model_id.endswith(":free"):
+        if not free:
             continue
         context = entry.get("context_length")
         context_length = int(context) if isinstance(context, (int, float)) else 0
