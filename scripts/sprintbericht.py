@@ -81,7 +81,15 @@ def bericht(wurzel=WURZEL) -> dict:
     try:
         wurzel = _sicher(wurzel)
     except ValueError:
-        return {"status": NICHT_VERFUEGBAR, "stat": NICHT_VERFUEGBAR, "dateien": [], "anzahl_dateien": 0, "anzahl_untracked": 0, "sprint_dateien": [], "anzahl_sprint_dateien": 0}
+        return {
+            "status": NICHT_VERFUEGBAR,
+            "stat": NICHT_VERFUEGBAR,
+            "dateien": [],
+            "anzahl_dateien": 0,
+            "anzahl_untracked": 0,
+            "sprint_dateien": [],
+            "anzahl_sprint_dateien": 0,
+        }
     status = git_status(wurzel)
     stat = git_stat(wurzel)
     eintraege = _eintraege(status)
