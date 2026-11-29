@@ -17,17 +17,23 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
-            OpenHandsTheme {
-                Surface(modifier = Modifier.fillMaxSize()) {
-                    DevboxApp()
-                }
-            }
+            DevboxApp()
         }
     }
 }
 
 @Composable
 private fun DevboxApp(viewModel: ChatViewModel = viewModel()) {
+    // Das gewaehlte Design greift sofort, sobald die Settings gespeichert sind.
+    OpenHandsTheme(themeId = viewModel.settings.theme) {
+        Surface(modifier = Modifier.fillMaxSize()) {
+            DevboxAppContent(viewModel)
+        }
+    }
+}
+
+@Composable
+private fun DevboxAppContent(viewModel: ChatViewModel) {
     var screen by remember { mutableStateOf(AppScreen.Dashboard) }
 
     when (screen) {
@@ -42,14 +48,13 @@ private fun DevboxApp(viewModel: ChatViewModel = viewModel()) {
             onOpenProjects = { screen = AppScreen.Projects },
             onOpenSettings = { screen = AppScreen.Settings },
             onOpenLiveApp = { screen = AppScreen.LiveApp },
+            designName = DesignThemes.finde(viewModel.settings.theme).label,
+            letzterLauf = viewModel.recentWorkflowRuns.firstOrNull()?.let { RunText.statusLabel(it.status, it.conclusion) } ?: "Noch kein Lauf geladen",
         )
         AppScreen.Settings -> SettingsScreen(
             settings = viewModel.settings,
             connectionCheck = viewModel.connectionCheck,
-            onSave = { updated ->
-                viewModel.updateSettings(updated)
-                screen = AppScreen.Chat
-            },
+            onSave = { updated -> viewModel.updateSettings(updated) },
             onTest = viewModel::testConnection,
             onBack = { screen = AppScreen.Dashboard },
         )
@@ -100,12 +105,15 @@ private fun DevboxApp(viewModel: ChatViewModel = viewModel()) {
         AppScreen.LiveApp -> LivePreviewScreen(
             url = viewModel.settings.livePreviewUrl,
             projectLabel = viewModel.settings.project.ifBlank { "Projekt" },
-            onBack = { screen = AppScreen.Dashboard },
+            themeId = viewModel.settings.theme,
+            onShareStatus = viewModel::sharePreviewStatus,
+            onBack = { screen = AppScreen.Chat },
         )
         AppScreen.Chat -> ChatScreen(
             messages = viewModel.messages,
             busy = viewModel.busy,
             statusText = viewModel.statusText,
+            statusZeitstempel = viewModel.statusZeitstempel,
             runUrl = viewModel.runUrl,
             profile = viewModel.settings.profile,
             autoMerge = viewModel.settings.autoMerge,

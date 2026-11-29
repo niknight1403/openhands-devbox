@@ -21,6 +21,7 @@ data class Settings(
     val autoMerge: Boolean = false,
     val autoIterate: Boolean = false,
     val maxIterations: Int = 2,
+    val theme: String = "nebula",
 ) {
     val controlRepoFullName: String get() = "$controlOwner/$controlRepo"
 
@@ -30,6 +31,7 @@ data class Settings(
             validRepoName(controlRepo) &&
             validWorkflowPath(workflowFile) &&
             validRepositoryFullName(targetRepo) &&
+            theme in GUELTIGE_THEMES &&
             maxIterations in 1..3
 
     private fun validRepositoryFullName(value: String): Boolean {
@@ -50,8 +52,25 @@ data class Settings(
         }
     }
 
-    private companion object {
-        val GITHUB_OWNER = Regex("^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$")
+    companion object {
+        val GUELTIGE_THEMES = setOf("nebula", "aurora", "solar", "grafit", "sunset")
+
+        /** Unbekannte oder leere Theme IDs fallen auf das Standard-Design zurück. */
+        fun themeOderStandard(wert: String?): String =
+            if (wert in GUELTIGE_THEMES) wert!! else "nebula"
+
+        /** Lesbare Fehlermeldung zum ersten konkreten Problem, null bei gültigen Settings. */
+        fun fehlermeldung(settings: Settings): String? {
+            if (settings.isValid()) return null
+            if (settings.token.isBlank()) return "Bitte GitHub-Token eintragen."
+            if (settings.token != settings.token.trim()) return "Token ohne Leerzeichen am Anfang/Ende eintragen."
+            if (!GITHUB_OWNER.matches(settings.controlOwner)) return "Steuer-Repository-Owner ist ungültig."
+            if (settings.theme !in GUELTIGE_THEMES) return "Unbekanntes Design gewählt."
+            if (settings.maxIterations !in 1..3) return "Durchläufe müssen 1 bis 3 sein."
+            return "Prüfe Zugang, Zielrepository und Workflow-Datei."
+        }
+
+        private val GITHUB_OWNER = Regex("^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$")
         val GITHUB_REPO = Regex("^[A-Za-z0-9._-]{1,100}$")
         val WORKFLOW_SEGMENT = Regex("^[A-Za-z0-9._-]+$")
     }
@@ -92,6 +111,7 @@ class SettingsStore(context: Context) {
         autoMerge = prefs.getBoolean(KEY_AUTO_MERGE, false),
         autoIterate = prefs.getBoolean(KEY_AUTO_ITERATE, false),
         maxIterations = prefs.getInt(KEY_MAX_ITERATIONS, 2),
+        theme = Settings.themeOderStandard(prefs.getString(KEY_THEME, "nebula")),
     )
 
     fun save(settings: Settings) {
@@ -113,6 +133,7 @@ class SettingsStore(context: Context) {
             .putBoolean(KEY_AUTO_MERGE, settings.autoMerge)
             .putBoolean(KEY_AUTO_ITERATE, settings.autoIterate)
             .putInt(KEY_MAX_ITERATIONS, settings.maxIterations.coerceIn(1, 3))
+            .putString(KEY_THEME, Settings.themeOderStandard(settings.theme))
             .apply()
     }
 
@@ -129,5 +150,6 @@ class SettingsStore(context: Context) {
         const val KEY_AUTO_MERGE = "auto_merge"
         const val KEY_AUTO_ITERATE = "auto_iterate"
         const val KEY_MAX_ITERATIONS = "max_iterations"
+        const val KEY_THEME = "theme"
     }
 }

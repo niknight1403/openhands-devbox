@@ -1,3 +1,23 @@
+# Design-Auswahl — 5 moderne Designs
+
+Die App bietet fünf wählbare Designs (Einstellungen → Design, wird gespeichert
+und greift sofort nach dem Speichern). Alle nutzen Material 3 und dieselben
+Komponenten; nur das Farbschema wechselt.
+
+| Design | ID | Charakter |
+| --- | --- | --- |
+| Nebula Command | `nebula` | Tiefblau, Cyan/Violett — Standard, Control Center |
+| Aurora Night | `aurora` | Tiefgrün, Mint/Cyan — ruhig & modern |
+| Solar Light | `solar` | Helles Warmweiß, Waldgrün — tagsüber lesbar |
+| Grafit Pro | `grafit` | Neutral dunkelgrau — dezent, fokussiert |
+| Sunset Pulse | `sunset` | Dunkles Pflaume, Orange/Pink — warm & mutig |
+
+Unbekannte oder leere Theme-IDs fallen auf `nebula` zurück; die
+Validierung in `Settings.isValid()` lehnt unbekannte IDs ab.
+Umsetzung: `ui/Theme.kt` (`DesignThemes`), Persistenz: `Settings.theme`.
+
+---
+
 # Nebula Command — Design 1
 
 ## Intent

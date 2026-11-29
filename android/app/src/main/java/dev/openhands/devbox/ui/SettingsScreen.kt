@@ -7,6 +7,14 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -28,6 +36,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import dev.openhands.devbox.data.Projects
@@ -56,12 +66,15 @@ fun SettingsScreen(
     var autoMerge by remember(settings.autoMerge) { mutableStateOf(settings.autoMerge) }
     var autoIterate by remember(settings.autoIterate) { mutableStateOf(settings.autoIterate) }
     var maxIterations by remember(settings.maxIterations) { mutableStateOf(settings.maxIterations) }
+    var theme by remember(settings.theme) { mutableStateOf(settings.theme) }
+    var speicherFehler by remember { mutableStateOf<String?>(null) }
+    var speicherBestätigt by remember { mutableStateOf(false) }
 
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text("Einstellungen") },
-                navigationIcon = { TextButton(onClick = onBack) { Text("Zurück") } },
+                navigationIcon = { TextButton(onClick = onBack, modifier = Modifier.semantics { contentDescription = "Zurück" }) { Text("Zurück") } },
             )
         },
     ) { padding ->
@@ -103,13 +116,19 @@ fun SettingsScreen(
                                 autoMerge = autoMerge,
                                 autoIterate = autoIterate,
                                 maxIterations = maxIterations,
+                            theme = theme,
                             ),
                         )
                         onTest()
                     },
                 ) { Text("Token prüfen") }
                 if (connectionCheck != null) {
-                    Text(connectionCheck, style = MaterialTheme.typography.bodySmall)
+                    val erfolgreich = connectionCheck.contains("OK") || connectionCheck.startsWith("Token gültig")
+                    Text(
+                        connectionCheck,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (erfolgreich) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.error,
+                    )
                 }
             }
 
@@ -195,6 +214,40 @@ fun SettingsScreen(
             )
 
             Spacer(Modifier.height(4.dp))
+            Text("Design · ${DesignThemes.alle.size} zur Auswahl", style = MaterialTheme.typography.titleMedium)
+            Text(
+                "Fuenf moderne Designs zur Auswahl. Die Auswahl wird gespeichert und greift sofort nach dem Speichern.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            DesignThemes.alle.forEach { design ->
+                val ausgewaehlt = theme == design.id
+                Card(
+                    modifier = Modifier.fillMaxWidth()
+                        .border(
+                            width = if (ausgewaehlt) 2.dp else 1.dp,
+                            color = if (ausgewaehlt) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                            shape = RoundedCornerShape(14.dp),
+                        )
+                        .clickable { theme = design.id },
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        androidx.compose.foundation.Canvas(
+                            modifier = Modifier.size(28.dp).clip(CircleShape).background(design.vorschau),
+                        ) {}
+                        Column(modifier = Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                            Text(design.label, fontWeight = FontWeight.SemiBold)
+                            Text(design.beschreibung, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        if (ausgewaehlt) Text("Aktiv", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(4.dp))
             Text("Autonomie", style = MaterialTheme.typography.titleMedium)
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -230,24 +283,64 @@ fun SettingsScreen(
             }
 
             Spacer(Modifier.height(8.dp))
+            val liveFehler = Settings.fehlermeldung(
+                settings.copy(
+                    token = token.trim(),
+                    controlOwner = controlOwner.trim(),
+                    controlRepo = controlRepo.trim(),
+                    workflowFile = workflowFile.trim(),
+                    project = project,
+                    targetRepo = targetRepo.trim(),
+                    profile = profile,
+                    model = model.trim(),
+                    livePreviewUrl = livePreviewUrl.trim(),
+                    autoMerge = autoMerge,
+                    autoIterate = autoIterate,
+                    maxIterations = maxIterations,
+                    theme = theme,
+                ),
+            )
+            liveFehler?.let { fehler ->
+                Text(
+                    fehler,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(4.dp))
+            }
+            if (speicherBestätigt) {
+                Text(
+                    "Einstellungen gespeichert",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.tertiary,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(4.dp))
+            }
             Button(
                 onClick = {
-                    onSave(
-                        settings.copy(
-                            token = token.trim(),
-                            controlOwner = controlOwner.trim(),
-                            controlRepo = controlRepo.trim(),
-                            workflowFile = workflowFile.trim(),
-                            project = project,
-                            targetRepo = targetRepo.trim(),
-                            profile = profile,
-                            model = model.trim(),
-                            livePreviewUrl = livePreviewUrl.trim(),
-                            autoMerge = autoMerge,
-                            autoIterate = autoIterate,
-                            maxIterations = maxIterations,
-                        ),
+                    val neu = settings.copy(
+                        token = token.trim(),
+                        controlOwner = controlOwner.trim(),
+                        controlRepo = controlRepo.trim(),
+                        workflowFile = workflowFile.trim(),
+                        project = project,
+                        targetRepo = targetRepo.trim(),
+                        profile = profile,
+                        model = model.trim(),
+                        livePreviewUrl = livePreviewUrl.trim(),
+                        autoMerge = autoMerge,
+                        autoIterate = autoIterate,
+                        maxIterations = maxIterations,
+                        theme = theme,
                     )
+                    if (liveFehler == null) {
+                        onSave(neu)
+                        speicherBestätigt = true
+                    } else {
+                        speicherBestätigt = false
+                    }
                 },
                 modifier = Modifier.fillMaxWidth(),
             ) { Text("Speichern") }
