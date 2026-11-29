@@ -1,6 +1,7 @@
 # Sprint 52: Kotlin-Sanitycheck ohne JDK/Gradle
 import sys
 from pathlib import Path
+
 root = Path(__file__).resolve().parents[1]
 files = sorted((root / "android" / "app" / "src" / "main").rglob("*.kt"))
 errors = []
