@@ -505,8 +505,10 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 event.runUrl?.let { runUrl = it }
                 push(false, event.text, url = event.runUrl, isError = true)
             }
-            AutonomyEngine.Event.Finished -> statusText = "Bereit"
-            statusZeitstempel = jetzt()
+            AutonomyEngine.Event.Finished -> {
+                statusText = "Bereit"
+                statusZeitstempel = jetzt()
+            }
         }
     }
 
