@@ -25,9 +25,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.openhands.devbox.data.AutopilotStatus
+import dev.openhands.devbox.data.PluginPacks
 import dev.openhands.devbox.data.WorkflowRun
 
 private val agentProfiles = listOf(
@@ -57,6 +59,7 @@ fun AgentSwarmScreen(
     onOpenChat: () -> Unit,
     onBack: () -> Unit,
 ) {
+    val uriHandler = LocalUriHandler.current
     LaunchedEffect(Unit) { onRefresh() }
 
     Scaffold(
@@ -143,6 +146,12 @@ fun AgentSwarmScreen(
                     if (routeDetails.isNotBlank()) {
                         Text(routeDetails, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
+                    autopilotStatus?.let { status ->
+                        Text(RouteStatusText.routenzusammenfassung(status), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    if (autopilotStatus?.best != null) {
+                        Text(RouteStatusText.latenzText(autopilotStatus.best), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                     val toolCallState = when {
                         autopilotStatus == null -> "Noch kein aktueller Prüfbericht"
                         autopilotStatus.toolProbe != true -> "Tool-Call-Prüfung nicht bestätigt"
@@ -156,9 +165,12 @@ fun AgentSwarmScreen(
                         else -> false
                     }
                     ReadinessRow("LLM-Tool-Calling", toolCallState, toolCallReady)
-                    if (autopilotStatus?.warnings.orEmpty().isNotEmpty()) {
-                        Text("Hinweise: ${autopilotStatus.warnings.take(3).joinToString(" · ")}",
-                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                    autopilotStatus?.let { status ->
+                        val warnungen = RouteStatusText.warnText(status)
+                        if (warnungen.isNotBlank()) {
+                            Text("Hinweise: $warnungen",
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                        }
                     }
                 }
             }
@@ -182,6 +194,11 @@ fun AgentSwarmScreen(
                         else -> "${autopilotStatus.packs.count { it.ok }} von ${autopilotStatus.packs.size} externen Packs strukturell validiert; nicht automatisch installiert."
                     }
                     ReadinessRow("Externe Skill-Packs", externalPackSummary, ready = null)
+                    Text(
+                        PluginPacks.zusammenfassung() + " · " + PluginPacks.modusText(PluginPacks.katalog.first()),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                     autopilotStatus?.packs.orEmpty().forEach { pack ->
                         Text(
                             "${pack.name}: ${pack.reason ?: if (pack.ok) "bereit" else "nicht verfügbar"}" +
@@ -233,18 +250,20 @@ fun AgentSwarmScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                     } else {
                         workflowRuns.take(5).forEach { run ->
-                            val state = when {
-                                run.status == "in_progress" -> "LÄUFT"
-                                run.status == "queued" -> "WARTET"
-                                run.conclusion == "success" -> "ERFOLGREICH"
-                                run.conclusion == "failure" -> "FEHLGESCHLAGEN"
-                                else -> run.conclusion?.uppercase() ?: run.status?.uppercase() ?: "UNBEKANNT"
-                            }
+                            val state = RunText.statusLabel(run.status, run.conclusion)
                             Text(
                                 "${run.name ?: "Workflow"} · $state · ${run.headBranch ?: "Branch unbekannt"} · #${run.id}",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = if (run.conclusion == "failure") MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
                             )
+                            Text(
+                                RunText.zeitText(run.createdAt),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            RunText.webLink(run.htmlUrl)?.let { link ->
+                                TextButton(onClick = { uriHandler.openUri(link) }) { Text("Lauf öffnen") }
+                            }
                         }
                     }
                 }

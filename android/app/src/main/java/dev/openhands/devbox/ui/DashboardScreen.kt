@@ -22,6 +22,10 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
@@ -38,6 +42,8 @@ fun DashboardScreen(
     onOpenProjects: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenLiveApp: () -> Unit,
+    designName: String = "Nebula Command",
+    letzterLauf: String = "Noch kein Lauf geladen",
 ) {
     val routeDescription = if (model.isBlank()) {
         "Automatische kostenlose Routensuche vor jedem Agentenlauf"
@@ -70,6 +76,10 @@ fun DashboardScreen(
                 StatusTile("AGENT", if (busy) "AKTIV" else "BEREIT", if (busy) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary, Modifier.weight(1f))
                 StatusTile("PROFIL", profile.uppercase(), MaterialTheme.colorScheme.secondary, Modifier.weight(1f))
             }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                StatusTile("DESIGN", designName, MaterialTheme.colorScheme.primary, Modifier.weight(1f))
+                StatusTile("LETZTER LAUF", letzterLauf, MaterialTheme.colorScheme.secondary, Modifier.weight(1f))
+            }
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
@@ -82,14 +92,21 @@ fun DashboardScreen(
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
-            Text("KERNMODULE", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Bold)
+            Text(
+                "KERNMODULE · ${DesignThemes.alle.size} DESIGNS VERFÜGBAR",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontWeight = FontWeight.Bold,
+            )
             ModuleCard("01  SUPERAGENT CHAT", "Aufträge starten, Rollen wählen und GitHub-Läufe verfolgen.", "AUFTRAG ÖFFNEN", onOpenChat)
             ModuleCard("02  AGENTEN-SWARM & KOMPETENZEN", "Agentenphasen, Werkzeugrouten und geprüfte Fähigkeiten überwachen.", "SWARM ÖFFNEN", onOpenAgentSwarm)
             ModuleCard("03  PROJEKTZENTRALE", "Aktives Projekt: ${selectedProject.ifBlank { "Keines ausgewählt" }}. Projektkontext und Live-App.", "PROJEKTE ÖFFNEN", onOpenProjects)
             ModuleCard("04  FREE ROUTE HUNTER", routeDescription + ". Live-Ergebnisse werden erst nach einem echten Prüflauf bestätigt.", "ROUTEN-KONFIGURATION", onOpenSettings)
             ModuleCard("05  LIVE VORSCHAU", "Öffne die konfigurierte Projektvorschau.", "VORSCHAU ÖFFNEN", onOpenLiveApp)
             Card(
-                modifier = Modifier.fillMaxWidth().clickable(onClick = onOpenSettings),
+                modifier = Modifier.fillMaxWidth()
+                    .semantics { role = Role.Button; contentDescription = "SYSTEM & INTEGRATIONEN" }
+                    .clickable(onClick = onOpenSettings),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 shape = RoundedCornerShape(18.dp),
             ) {
@@ -120,7 +137,9 @@ private fun StatusTile(label: String, value: String, accent: androidx.compose.ui
 @Composable
 private fun ModuleCard(title: String, description: String, action: String, onClick: () -> Unit) {
     Card(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
+        modifier = Modifier.fillMaxWidth()
+            .semantics { role = Role.Button; contentDescription = title }
+            .clickable(onClick = onClick),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         shape = RoundedCornerShape(18.dp),
     ) {

@@ -43,6 +43,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -56,6 +58,7 @@ fun ChatScreen(
     messages: List<ChatMessage>,
     busy: Boolean,
     statusText: String,
+    statusZeitstempel: String,
     runUrl: String?,
     profile: String,
     autoMerge: Boolean,
@@ -92,18 +95,18 @@ fun ChatScreen(
                     Column {
                         Text("OpenHands Devbox", fontWeight = FontWeight.SemiBold)
                         Text(
-                            text = statusText,
+                            text = if (statusZeitstempel.isBlank()) statusText else "$statusText · $statusZeitstempel",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 },
                 actions = {
-                    TextButton(onClick = onOpenDashboard) { Text("Zentrale") }
+                    TextButton(onClick = onOpenDashboard, modifier = Modifier.semantics { contentDescription = "Zurück" }) { Text("Zentrale") }
                     TextButton(onClick = onOpenProjects) { Text("Projekte") }
                     TextButton(onClick = onOpenLiveApp) { Text("Live App") }
-                    if (runUrl != null) {
-                        TextButton(onClick = { runUrl.let { uriHandler.openUri(it) } }) { Text("Lauf") }
+                    RunText.webLink(runUrl)?.let { link ->
+                        TextButton(onClick = { uriHandler.openUri(link) }) { Text("Lauf öffnen") }
                     }
                     TextButton(onClick = onOpenSettings) { Text("Einstellungen") }
                 },
@@ -150,6 +153,12 @@ fun ChatScreen(
                                 enabled = !busy,
                             )
                         }
+                        if (attachments.isNotEmpty()) {
+                            TextButton(
+                                onClick = { attachments.forEach { onRemoveAttachment(it) } },
+                                enabled = !busy,
+                            ) { Text("Anhänge leeren") }
+                        }
                     }
                 }
                 Spacer(Modifier.height(6.dp))
@@ -193,8 +202,34 @@ fun ChatScreen(
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(12.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                if (messages.isEmpty()) {
+                    item {
+                        Text(
+                            text = "Noch keine Nachrichten. Sende einen Auftrag, um zu starten.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
                 items(messages, key = { it.id }) { message ->
                     MessageBubble(message, onOpen = { url -> uriHandler.openUri(url) }, onMerge = onMerge)
+                }
+            }
+            if (!busy && (statusText.startsWith("Abgebrochen") || statusText.contains("fehlgeschlagen"))) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "Der letzte Lauf ist fehlgeschlagen.",
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                    TextButton(onClick = { onSend(draft) }) { Text("Erneut versuchen") }
                 }
             }
             HorizontalDivider()
@@ -241,13 +276,13 @@ private fun MessageBubble(message: ChatMessage, onOpen: (String) -> Unit, onMerg
                 .padding(horizontal = 12.dp, vertical = 10.dp),
         ) {
             Text(text = message.text, color = contentColor, style = MaterialTheme.typography.bodyMedium)
-            if (message.url != null) {
+            RunText.webLink(message.url)?.let { link ->
                 Spacer(Modifier.height(4.dp))
                 Text(
                     text = "Öffnen",
                     color = contentColor,
                     style = MaterialTheme.typography.labelMedium,
-                    modifier = Modifier.clickable { onOpen(message.url) },
+                    modifier = Modifier.clickable { onOpen(link) },
                 )
             }
             val prNumber = Regex("#(\\d+)").find(message.text)?.groupValues?.getOrNull(1)?.toIntOrNull()

@@ -54,6 +54,12 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     var statusText by mutableStateOf("Bereit")
         private set
 
+    var statusZeitstempel by mutableStateOf("")
+        private set
+
+    private fun jetzt(): String =
+        SimpleDateFormat("HH:mm", Locale.GERMANY).format(Date())
+
     var runUrl by mutableStateOf<String?>(null)
         private set
 
@@ -115,7 +121,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun updateSettings(next: Settings) {
+    fun updateSettings(next: Settings): Boolean {
         val previousProject = settings.project
         val previousTarget = Projects.findBySlug(settings.project)?.targetShort ?: settings.targetRepo
         val nextTarget = Projects.findBySlug(next.project)?.targetShort ?: next.targetRepo
@@ -140,6 +146,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 push(false, "Projekt gewählt. Automatische Analyse benötigt gültige GitHub-Einstellungen.", isError = true)
             }
         }
+        return true
     }
 
     /** Lädt echte Actions-Läufe; fehlende Berechtigungen werden als Fehler angezeigt. */
@@ -313,6 +320,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         busy = true
         lastFailed = false
         statusText = "Auftrag wird übergeben"
+        statusZeitstempel = jetzt()
 
         val requestSettings = if (analysis) {
             settings.copy(profile = "superagent", autoMerge = false, autoIterate = false)
@@ -477,6 +485,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             is AutonomyEngine.Event.Info -> push(false, event.text)
             is AutonomyEngine.Event.StepUpdate -> {
                 statusText = event.step
+                statusZeitstempel = jetzt()
                 event.runUrl?.let { runUrl = it }
                 push(false, "Schritt: ${event.step} (${translateState(event.state)})")
             }
@@ -492,10 +501,14 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             is AutonomyEngine.Event.Failure -> {
                 lastFailed = true
                 statusText = "Abgebrochen"
+                statusZeitstempel = jetzt()
                 event.runUrl?.let { runUrl = it }
                 push(false, event.text, url = event.runUrl, isError = true)
             }
-            AutonomyEngine.Event.Finished -> statusText = "Bereit"
+            AutonomyEngine.Event.Finished -> {
+                statusText = "Bereit"
+                statusZeitstempel = jetzt()
+            }
         }
     }
 
@@ -506,6 +519,12 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         "failure" -> "fehlgeschlagen"
         "skipped" -> "übersprungen"
         else -> state
+    }
+
+    fun sharePreviewStatus(text: String) {
+        push(false, text, isError = text.contains("Fehler"))
+        statusText = "Live-Vorschau: Übergeben"
+        statusZeitstempel = jetzt()
     }
 
     private fun push(fromUser: Boolean, text: String, url: String? = null, isError: Boolean = false) {

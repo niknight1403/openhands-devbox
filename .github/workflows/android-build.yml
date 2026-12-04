@@ -70,6 +70,27 @@ jobs:
         working-directory: android
         run: ./gradlew --no-daemon --console=plain assembleDebug
 
+      - name: Android-Emulator und UI-Tests
+        if: github.event.repository.private == false
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: cd android && ./gradlew --no-daemon --console=plain connectedDebugAndroidTest
+
+      - name: UI-Testberichte sichern
+        if: always() && github.event.repository.private == false
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-ui-test-results
+          path: |
+            android/app/build/outputs/androidTest-results/connected/
+            android/app/build/reports/androidTests/connected/
+          if-no-files-found: warn
+
       - name: APK als Artefakt bereitstellen
         uses: actions/upload-artifact@v4
         with:

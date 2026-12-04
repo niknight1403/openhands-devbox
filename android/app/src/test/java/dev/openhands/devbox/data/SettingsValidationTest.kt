@@ -54,5 +54,17 @@ class SettingsValidationTest {
     @Test fun sprint10AcceptsHyphenatedOwnerAndRepository() {
         assertTrue(Settings(token = "test-token", controlOwner = "team-dev", controlRepo = "openhands-devbox").isValid())
     }
+    @Test fun designThemesAlleGueltig() {
+        for (id in listOf("nebula", "aurora", "solar", "grafit", "sunset")) {
+            assertTrue(Settings(token = "test-token", theme = id).isValid())
+        }
+    }
+    @Test fun designThemeUnbekanntAbgelehntUndFallbackNebula() {
+        assertFalse(Settings(token = "test-token", theme = "unbekannt").isValid())
+        assertTrue(Settings.themeOderStandard("aurora") == "aurora")
+        assertTrue(Settings.themeOderStandard("unbekannt") == "nebula")
+        assertTrue(Settings.themeOderStandard("") == "nebula")
+        assertTrue(Settings.themeOderStandard(null) == "nebula")
+    }
 
 }

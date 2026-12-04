@@ -201,10 +201,17 @@ fun ProjectHubScreen(
                     )
                     if (projectMemory.isNotBlank()) {
                         Text(
-                            projectMemory,
+                            MemoryText.kuerzen(projectMemory),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurface,
                         )
+                        if (MemoryText.hatInhalt(projectMemory)) {
+                            Text(
+                                "Zeichen: ${projectMemory.length}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     } else {
                         Text(
                             "Hier erscheinen dokumentierte Läufe, Entscheidungen, Befunde, Wiederholungswarnungen und offene Punkte aus projects/$selectedProject/GEDAEHNTNIS.md.",
