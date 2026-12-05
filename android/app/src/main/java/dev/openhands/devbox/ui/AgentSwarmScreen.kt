@@ -156,8 +156,9 @@ fun AgentSwarmScreen(
                         else -> false
                     }
                     ReadinessRow("LLM-Tool-Calling", toolCallState, toolCallReady)
-                    if (autopilotStatus?.warnings.orEmpty().isNotEmpty()) {
-                        Text("Hinweise: ${autopilotStatus.warnings.take(3).joinToString(" · ")}",
+                    val warnings = autopilotStatus?.warnings.orEmpty()
+                    if (warnings.isNotEmpty()) {
+                        Text("Hinweise: ${warnings.take(3).joinToString(" · ")}",
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                     }
                 }
