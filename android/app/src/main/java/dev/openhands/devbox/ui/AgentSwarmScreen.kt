@@ -32,6 +32,7 @@ import dev.openhands.devbox.data.WorkflowRun
 
 private val agentProfiles = listOf(
     "superagent" to "Superagent",
+    "swarm" to "Swarm",
     "implementer" to "Implementierer",
     "frontend" to "Frontend",
     "security" to "Sicherheit",
@@ -123,7 +124,7 @@ fun AgentSwarmScreen(
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                     Text("Spezialisierte Agentenprofile", style = MaterialTheme.typography.titleMedium)
                     Text(
-                        "Wähle ein Profil für den nächsten Lauf. Die Auswahl öffnet den Chat und startet nicht automatisch einen Auftrag.",
+                        "Die Auswahl öffnet den Chat. Erst Senden startet den Auftrag. Beim Profil Swarm führt GitHub die festgelegten Rollen nacheinander aus.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

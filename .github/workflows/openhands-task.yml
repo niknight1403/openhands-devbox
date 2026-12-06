@@ -16,12 +16,13 @@ on:
         default: ""
         type: string
       profile:
-        description: "Arbeitsmodus für den Agentenlauf"
+        description: "Arbeitsmodus (Swarm: fünf Rollen, nur manueller Start mit eigenem Auftrag)"
         required: true
         default: superagent
         type: choice
         options:
           - superagent
+          - swarm
           - implementer
           - frontend
           - security
@@ -125,6 +126,8 @@ jobs:
         env:
           PROJECT_INPUT: ${{ inputs.project }}
           TARGET_INPUT: ${{ inputs.target }}
+          REQUESTED_PROFILE: ${{ inputs.profile }}
+          REQUESTED_TASK: ${{ inputs.task }}
         run: |
           set -euo pipefail
           freigegeben="$(grep -vE '^[[:space:]]*(#|$)' control/config/targets.txt)"
@@ -163,7 +166,21 @@ jobs:
             echo "::error::Zielrepository '$ziel' steht nicht in config/targets.txt."
             exit 2
           fi
+          # workflow_call inherits the caller's event, so the event name alone
+          # cannot distinguish it from a direct dispatch of this workflow.
+          swarm_dispatch_allowed=0
+          if [[ "${REQUESTED_PROFILE:-$standard_profil}" == "swarm" ]]; then
+            if [[ "${REQUESTED_PROFILE:-}" != "swarm" ||
+                  "${GITHUB_EVENT_NAME:-}" != "workflow_dispatch" ||
+                  "${GITHUB_WORKFLOW_REF:-}" != "${GITHUB_REPOSITORY}/.github/workflows/openhands-task.yml@"* ||
+                  ! "${REQUESTED_TASK:-}" =~ [^[:space:]] ]]; then
+              echo "::error::Swarm benötigt einen direkten manuellen Start mit eigenem Auftrag."
+              exit 2
+            fi
+            swarm_dispatch_allowed=1
+          fi
           {
+            echo "SWARM_DISPATCH_ALLOWED=$swarm_dispatch_allowed"
             echo "TARGET_REPO=niknight1403/$ziel"
             echo "TARGET_SLUG=$ziel"
             echo "DEFAULT_PROFILE=$standard_profil"
@@ -369,6 +386,12 @@ jobs:
           echo "Auftrag: ${#TASK} Zeichen."
           PROFILE="${PROFILE_INPUT:-${DEFAULT_PROFILE:-superagent}}"
           case "$PROFILE" in
+            swarm)
+              if [[ "${SWARM_DISPATCH_ALLOWED:-0}" != "1" ]]; then
+                echo "::error::Swarm ist für diesen Start nicht zugelassen."
+                exit 2
+              fi
+              ;;
             superagent|implementer|frontend|security|quality) ;;
             *) echo "::error::Unbekanntes Profil"; exit 2 ;;
           esac
@@ -454,6 +477,11 @@ jobs:
           BASE_PROMPT="${GUIDANCE}"$'\n\n## Konkreter Nutzerauftrag\n'"${TASK}"$'\n\n## Grenzen dieses Laufs\nArbeite ausschließlich in /workspace. Verwende relevante Skills unter .agents/skills/. Ändere keine Dateien unter .github/workflows/, keine Secrets, .env-Dateien oder Zugangsdaten. Read-only Git-Inspektionen wie status, diff und log sind erlaubt; führe keine Git-Schreibkommandos, gh- oder Veröffentlichungs-Kommandos aus. Der äußere Workflow verwaltet Branch und Draft-PR. Begrenze den Umfang auf maximal drei zusammenhängende Änderungen.'
 
           ROUTE_RETRIES="${ROUTE_RETRIES:-2}"
+          swarm_invocations_left=8
+          if [[ "$PROFILE" == "swarm" ]]; then
+            ROUTE_RETRIES=1
+            export HUNTER_ALLOW_PAID=0
+          fi
 
           model_failure() {
             local log_path="$1"
@@ -487,9 +515,21 @@ jobs:
               log_path="$RUNNER_TEMP/openhands-${role}-${attempt}.log"
               echo "::group::OpenHands-Rolle: ${role} (Route ${LLM_ROUTE_NAME:-unbekannt}, Versuch $((attempt + 1)))"
               stand="$RUNNER_TEMP/openhands-${role}-${attempt}.state"
-              python3 control/scripts/openhands_events.py --record "$stand" > /dev/null
+              if ! python3 control/scripts/openhands_local_snapshot.py --record "$stand" \
+                --retry-marker "$RUNNER_TEMP/openhands-local-snapshot-retry"; then
+                return 1
+              fi
+              local cli=(openhands --headless --override-with-envs -t "$prompt")
+              if [[ "$PROFILE" == "swarm" ]]; then
+                if (( swarm_invocations_left <= 0 )); then
+                  echo "::error::Swarm-Aufrufbudget erreicht."
+                  return 1
+                fi
+                swarm_invocations_left=$((swarm_invocations_left - 1))
+                cli=(timeout --signal=TERM --kill-after=10s 12m "${cli[@]}")
+              fi
               cd workspace
-              if openhands --headless --override-with-envs -t "$prompt" >"$log_path" 2>&1; then
+              if "${cli[@]}" >"$log_path" 2>&1; then
                 exit_code=0
               else
                 exit_code=$?
@@ -505,6 +545,18 @@ jobs:
               # Ein Fehler ohne Routenbezug wird durch einen Anbieterwechsel nicht besser.
               if [ "$ereignis_code" -eq 4 ]; then
                 echo "::error::OpenHands-Rolle ${role} scheiterte an einem Fehler ohne Routenbezug; ein Anbieterwechsel hilft hier nicht."
+                return 1
+              fi
+              if [[ "$exit_code" == "124" || "$exit_code" == "137" || "$exit_code" == "143" ]]; then
+                echo "::error::Rolle $role beendet (Zeitlimit oder Signal); kein erneuter Start."
+                return 1
+              fi
+              if [[ "$ereignis_code" != "3" ]] && { [[ "$PROFILE" == "swarm" ]] || ! model_failure "$log_path"; }; then
+                echo "::error::Kein bestätigter Routenfehler; Rolle wird nicht erneut gestartet."
+                return 1
+              fi
+              if [[ "$PROFILE" == "swarm" ]] && (( swarm_invocations_left <= 0 )); then
+                echo "::error::Swarm-Aufrufbudget erreicht; keine Ersatzroute."
                 return 1
               fi
               if [ "$attempt" -ge "$ROUTE_RETRIES" ]; then
@@ -527,6 +579,14 @@ jobs:
           }
 
           case "$PROFILE" in
+            swarm)
+              echo "Swarm: fünf Rollen nacheinander; maximal 8 CLI-Aufrufe, höchstens 12 Minuten pro Aufruf."
+              run_agent architect "Plane den konkreten Auftrag in .openhands-plan.md. In dieser Rolle keinen Produktcode ändern."
+              run_agent implementer "Implementiere ausschließlich den begrenzten, freigegebenen Entwicklungsauftrag aus dem Plan. Keine neuen Zugriffsrechte, Deployments oder externen Systeme."
+              run_agent ux "Prüfe vorhandene Benutzeroberflächen und Bedienbarkeit im konkret beauftragten Diff. Wenn nicht relevant: nichts ändern."
+              run_agent testing "Führe bereits verfügbare, zum Auftrag passende lokale Tests aus. Ergänze einen engen Regressionstest, falls nötig. Keine externen Systeme testen."
+              run_agent reviewer "Prüfe den finalen Diff und die tatsächlichen Nachweise. Melde offene Punkte. Keine Veröffentlichung und kein Zugriff außerhalb des Zielprojekts."
+              ;;
             superagent)
               run_agent architect "Analysiere Aufgabe und Repo. Schreibe einen knappen, ausführbaren Plan ausschließlich nach .openhands-plan.md. Ändere in dieser Phase keinen Produktcode. Nenne betroffene Dateien, Risiken und passende Checks."
               run_agent implementer "Lies .openhands-plan.md. Implementiere den Auftrag vollständig innerhalb des Plans. Verwende vorhandene Projektkonventionen und führe passende Checks aus. Schreibe keinen Commit."
