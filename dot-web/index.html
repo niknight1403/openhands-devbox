@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src https://api.github.com; base-uri 'none'; form-action 'none'">
+  <title>Dot Entwicklungsbereich · OpenHands Devbox</title>
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="workspace.mjs"></script>
+</head>
+<body>
+  <main>
+    <p class="eyebrow">OPENHANDS DEVBOX</p>
+    <h1>Dot Entwicklungsbereich</h1>
+    <p>Privater Computer und GitHub-Läufe. Keine Zugangsdaten an diese Seite eingeben.</p>
+    <nav aria-label="Arbeitsbereiche"><a href="#computer">Computer</a><a href="#workspace">Workspace</a><a href="#web">Web</a></nav>
+    <section id="computer">
+      <h2>Computer</h2>
+      <p>Öffnet Agent Canvas in deinem eigenen Browser. GitHub und Canvas prüfen den Zugang. Port 8000 im Codespace privat lassen.</p>
+      <label for="canvas">Private HTTPS-Portadresse (Port 8000)</label>
+      <input id="canvas" type="url" autocomplete="off" spellcheck="false">
+      <button id="open-canvas" type="button">Computer öffnen</button>
+      <p id="canvas-status" role="status"></p>
+    </section>
+    <section id="workspace">
+      <h2>Live-Workspace</h2>
+      <p>Öffentliche GitHub-Actions-Läufe auf Abruf. Private Läufe direkt angemeldet in GitHub öffnen.</p>
+      <label for="repo">Steuer-Repository (owner/repo)</label>
+      <input id="repo" type="text" value="niknight1403/openhands-devbox" autocapitalize="off" spellcheck="false">
+      <button id="refresh" type="button">Läufe laden</button>
+      <p id="runs-status" role="status">Noch keine Läufe abgefragt.</p>
+      <ul id="runs" aria-label="GitHub-Läufe"></ul>
+    </section>
+    <section id="web">
+      <h2>Web-Vorschau und Builds</h2>
+      <p>Nur deine konfigurierte Projektvorschau wird geöffnet. Build-Artefakte findest du im jeweiligen GitHub-Lauf.</p>
+      <label for="preview">HTTPS-Vorschauadresse</label>
+      <input id="preview" type="url" autocomplete="off" spellcheck="false">
+      <button id="open-preview" type="button">Vorschau öffnen</button>
+      <p id="preview-status" role="status"></p>
+      <a id="open-builds" href="https://github.com/niknight1403/openhands-devbox/actions" rel="noopener noreferrer" target="_blank">Build-Läufe und Artefakte in GitHub öffnen</a>
+    </section>
+  </main>
+</body>
+</html>

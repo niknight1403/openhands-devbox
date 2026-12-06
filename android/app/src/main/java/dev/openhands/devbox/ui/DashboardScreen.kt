@@ -38,6 +38,7 @@ fun DashboardScreen(
     onOpenProjects: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenLiveApp: () -> Unit,
+    onOpenDotWorkspace: () -> Unit,
 ) {
     val routeDescription = if (model.isBlank()) {
         "Automatische kostenlose Routensuche vor jedem Agentenlauf"
@@ -83,6 +84,7 @@ fun DashboardScreen(
                 }
             }
             Text("KERNMODULE", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Bold)
+            ModuleCard("DOT ENTWICKLUNGSBEREICH", "Privater Computer, GitHub-Läufe und Web-Vorschau.", "WORKSPACE ÖFFNEN", onOpenDotWorkspace)
             ModuleCard("01  SUPERAGENT CHAT", "Aufträge starten, Rollen wählen und GitHub-Läufe verfolgen.", "AUFTRAG ÖFFNEN", onOpenChat)
             ModuleCard("02  AGENTEN-SWARM & KOMPETENZEN", "Agentenphasen, Werkzeugrouten und geprüfte Fähigkeiten überwachen.", "SWARM ÖFFNEN", onOpenAgentSwarm)
             ModuleCard("03  PROJEKTZENTRALE", "Aktives Projekt: ${selectedProject.ifBlank { "Keines ausgewählt" }}. Projektkontext und Live-App.", "PROJEKTE ÖFFNEN", onOpenProjects)

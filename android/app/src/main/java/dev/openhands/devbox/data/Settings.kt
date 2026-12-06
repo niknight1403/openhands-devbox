@@ -21,6 +21,7 @@ data class Settings(
     val autoMerge: Boolean = false,
     val autoIterate: Boolean = false,
     val maxIterations: Int = 2,
+    val dotCanvasUrl: String = "",
 ) {
     val controlRepoFullName: String get() = "$controlOwner/$controlRepo"
 
@@ -92,6 +93,7 @@ class SettingsStore(context: Context) {
         autoMerge = prefs.getBoolean(KEY_AUTO_MERGE, false),
         autoIterate = prefs.getBoolean(KEY_AUTO_ITERATE, false),
         maxIterations = prefs.getInt(KEY_MAX_ITERATIONS, 2),
+        dotCanvasUrl = WorkspaceLinks.canvas(prefs.getString(KEY_DOT_CANVAS, "").orEmpty()).orEmpty(),
     )
 
     fun save(settings: Settings) {
@@ -113,11 +115,13 @@ class SettingsStore(context: Context) {
             .putBoolean(KEY_AUTO_MERGE, settings.autoMerge)
             .putBoolean(KEY_AUTO_ITERATE, settings.autoIterate)
             .putInt(KEY_MAX_ITERATIONS, settings.maxIterations.coerceIn(1, 3))
+            .putString(KEY_DOT_CANVAS, WorkspaceLinks.canvas(settings.dotCanvasUrl).orEmpty())
             .apply()
     }
 
     private companion object {
         const val KEY_TOKEN = "token"
+        const val KEY_DOT_CANVAS = "dot_canvas_url"
         const val KEY_CONTROL_OWNER = "control_owner"
         const val KEY_CONTROL_REPO = "control_repo"
         const val KEY_WORKFLOW = "workflow_file"

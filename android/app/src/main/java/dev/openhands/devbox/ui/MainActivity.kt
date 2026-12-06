@@ -29,6 +29,9 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun DevboxApp(viewModel: ChatViewModel = viewModel()) {
     var screen by remember { mutableStateOf(AppScreen.Dashboard) }
+    var settingsBack by remember { mutableStateOf(AppScreen.Dashboard) }
+    var previewBack by remember { mutableStateOf(AppScreen.Dashboard) }
+    var dotTab by remember { mutableStateOf(0) }
 
     when (screen) {
         AppScreen.Dashboard -> DashboardScreen(
@@ -37,21 +40,34 @@ private fun DevboxApp(viewModel: ChatViewModel = viewModel()) {
             selectedProject = viewModel.settings.project,
             model = viewModel.settings.model,
             profile = viewModel.settings.profile,
+            onOpenDotWorkspace = { screen = AppScreen.DotWorkspace },
             onOpenChat = { screen = AppScreen.Chat },
             onOpenAgentSwarm = { screen = AppScreen.AgentSwarm },
             onOpenProjects = { screen = AppScreen.Projects },
-            onOpenSettings = { screen = AppScreen.Settings },
-            onOpenLiveApp = { screen = AppScreen.LiveApp },
+            onOpenSettings = { settingsBack = AppScreen.Dashboard; screen = AppScreen.Settings },
+            onOpenLiveApp = { previewBack = AppScreen.Dashboard; screen = AppScreen.LiveApp },
+        )
+        AppScreen.DotWorkspace -> DotWorkspaceScreen(
+            settings = viewModel.settings,
+            projectLabel = viewModel.settings.project.ifBlank { viewModel.settings.targetRepo },
+            busy = viewModel.busy,
+            statusText = viewModel.statusText,
+            onBack = { screen = AppScreen.Dashboard },
+            tab = dotTab,
+            onTab = { dotTab = it },
+            onSettings = { settingsBack = AppScreen.DotWorkspace; screen = AppScreen.Settings },
+            onChat = { screen = AppScreen.Chat },
+            onPreview = { previewBack = AppScreen.DotWorkspace; screen = AppScreen.LiveApp },
         )
         AppScreen.Settings -> SettingsScreen(
             settings = viewModel.settings,
             connectionCheck = viewModel.connectionCheck,
             onSave = { updated ->
                 viewModel.updateSettings(updated)
-                screen = AppScreen.Chat
+                screen = if (settingsBack == AppScreen.DotWorkspace) settingsBack else AppScreen.Chat
             },
             onTest = viewModel::testConnection,
-            onBack = { screen = AppScreen.Dashboard },
+            onBack = { screen = settingsBack },
         )
         AppScreen.AgentSwarm -> AgentSwarmScreen(
             profile = viewModel.settings.profile,
@@ -83,7 +99,7 @@ private fun DevboxApp(viewModel: ChatViewModel = viewModel()) {
                 viewModel.updateSettings(viewModel.settings.copy(project = slug))
                 screen = AppScreen.Chat
             },
-            onOpenLiveApp = { screen = AppScreen.LiveApp },
+            onOpenLiveApp = { previewBack = AppScreen.Dashboard; screen = AppScreen.LiveApp },
             projectMemory = viewModel.projectMemory,
             projectMemoryStatus = viewModel.projectMemoryStatus,
             onRefreshMemory = viewModel::loadProjectMemory,
@@ -100,7 +116,7 @@ private fun DevboxApp(viewModel: ChatViewModel = viewModel()) {
         AppScreen.LiveApp -> LivePreviewScreen(
             url = viewModel.settings.livePreviewUrl,
             projectLabel = viewModel.settings.project.ifBlank { "Projekt" },
-            onBack = { screen = AppScreen.Dashboard },
+            onBack = { screen = previewBack },
         )
         AppScreen.Chat -> ChatScreen(
             messages = viewModel.messages,
@@ -116,13 +132,13 @@ private fun DevboxApp(viewModel: ChatViewModel = viewModel()) {
             onRemoveAttachment = viewModel::removeAttachment,
             onSend = { text -> viewModel.sendTask(text) },
             onStop = viewModel::stop,
-            onOpenSettings = { screen = AppScreen.Settings },
+            onOpenSettings = { settingsBack = AppScreen.Dashboard; screen = AppScreen.Settings },
             onOpenProjects = { screen = AppScreen.Projects },
-            onOpenLiveApp = { screen = AppScreen.LiveApp },
+            onOpenLiveApp = { previewBack = AppScreen.Dashboard; screen = AppScreen.LiveApp },
             onOpenDashboard = { screen = AppScreen.Dashboard },
             onMerge = viewModel::mergePr,
         )
     }
 }
 
-private enum class AppScreen { Dashboard, AgentSwarm, Chat, Projects, LiveApp, Settings }
+private enum class AppScreen { Dashboard, DotWorkspace, AgentSwarm, Chat, Projects, LiveApp, Settings }

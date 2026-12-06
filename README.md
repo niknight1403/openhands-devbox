@@ -156,3 +156,9 @@ GitHub-Actions-Kontingente, Modellverfügbarkeit und Preise hängen von GitHub u
 - [OpenHands Skills und Plugins](https://docs.openhands.dev/enterprise/skills-and-plugins)
 - [OpenHands Agentenprofile](https://docs.openhands.dev/openhands/usage/agent-canvas/agent-profiles)
 - [OpenHands Container-Fehlerbehebung und Skills-Mounts](https://docs.openhands.dev/openhands/usage/troubleshooting/troubleshooting)
+
+## Dot Entwicklungsbereich
+
+**Computer**, **Workspace** und **Web** verbinden in der Android-App privaten Agent Canvas,
+echte GitHub-Läufe und die konfigurierte Vorschau. Die separate Web-Ausgabe lässt sich
+kostenlos lokal bauen. Einrichtung und Grenzen: [Dot Entwicklungsbereich](docs/DOT-WORKSPACE.md).
