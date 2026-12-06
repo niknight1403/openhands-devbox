@@ -29,8 +29,12 @@ jobs:
       - name: Gratis-Routen prüfen
         env:
           PREFER_INPUT: ${{ inputs.prefer }}
+          LLM_OFFLINE: ${{ vars.LLM_OFFLINE }}
+          FREE_ROUTE_HUNTER_API_BASE: ${{ vars.FREE_ROUTE_HUNTER_API_BASE }}
+          FREE_ROUTE_HUNTER_ROUTER_KEY: ${{ secrets.MASTER_ROUTER_KEY }}
+          HUNTER_KILO_PUBLIC_TARGETS: ${{ vars.HUNTER_KILO_PUBLIC_TARGETS }}
+          TARGET_REPO: ${{ github.repository }}
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
-          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
           CEREBRAS_API_KEY: ${{ secrets.CEREBRAS_API_KEY }}
@@ -68,5 +72,5 @@ jobs:
             echo "- Schlüssel abgelaufen oder ohne Freischaltung für das Modell (HTTP 401/403)"
             echo "- Modell aus der kostenlosen Liste entfernt (HTTP 404)"
             echo ""
-            echo "Der Agentenlauf nutzt in diesem Fall automatisch die nächste erreichbare Route der Kaskade."
+            echo "Im zentralen Modus bleibt die Devbox beim zentralen Router. Die interne Kaskade ist nur aktiv, wenn kein zentraler Router konfiguriert ist."
           } >> "$GITHUB_STEP_SUMMARY"

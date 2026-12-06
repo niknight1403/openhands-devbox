@@ -50,15 +50,9 @@ internal fun CapabilityAtlas(
     )
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("AUTOPILOT · FUNKTIONSNACHWEIS", style = MaterialTheme.typography.labelLarge)
+            Text("FREE ROUTE HUNTER · AUTOPILOT-BERICHT", style = MaterialTheme.typography.labelLarge)
             Text(reportState, style = MaterialTheme.typography.bodyMedium)
-            if (report != null) {
-                Text("Bericht: ${report.generatedAt?.take(64) ?: "Zeitpunkt unbekannt"}",
-                    style = MaterialTheme.typography.bodySmall)
-                Text("${report.routes.count { it.chatOk }} erreichbare Chat-Routen · " +
-                    if (report.toolProbe == true) "${report.routes.count { it.chatOk && it.toolsOk }} bestätigte Werkzeugrouten"
-                    else "kein Werkzeugtest in diesem Bericht", style = MaterialTheme.typography.bodyMedium)
-            }
+            FreeRouteStatus(report)
             FilledTonalButton(onClick = onRefresh, enabled = canAudit && !loading, modifier = Modifier.fillMaxWidth()) {
                 Text(if (loading) "Bericht wird geladen …" else "Letzten Bericht laden")
             }
@@ -77,10 +71,10 @@ internal fun CapabilityAtlas(
             Text("Nur im festgelegten Repository-Katalog geführte Packs. Ein Prüfergebnis ist keine Aktivierung.",
                 style = MaterialTheme.typography.bodySmall)
             if (report?.packs.isNullOrEmpty()) Text("Keine Packs im geladenen Bericht nachgewiesen.")
-            report?.packs?.take(20)?.forEach { pack ->
+            report?.packs?.take(20)?.forEachIndexed { index, pack ->
                 HorizontalDivider()
-                Text(pack.name.take(100).ifBlank { "Unbenanntes Pack" }, style = MaterialTheme.typography.titleSmall)
-                val result = if (pack.ok) "Geprüft" else "Nicht bestätigt"
+                Text("Pack ${index + 1} im Bericht", style = MaterialTheme.typography.titleSmall)
+                val result = if (pack.ok) "Im Bericht strukturell geprüft" else "Nicht bestätigt"
                 Text("$result · ${pack.skills.count { it.ok }} bestätigte Skills · ${pack.installed} laut Bericht kopiert",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }

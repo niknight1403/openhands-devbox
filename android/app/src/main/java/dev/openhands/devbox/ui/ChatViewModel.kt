@@ -10,6 +10,7 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import dev.openhands.devbox.data.AutonomyEngine
+import dev.openhands.devbox.data.AutopilotStatus
 import dev.openhands.devbox.data.GitHubApi
 import dev.openhands.devbox.data.Projects
 import dev.openhands.devbox.data.DevelopmentAttachment
@@ -68,13 +69,16 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     var projectMemoryStatus by mutableStateOf("Noch nicht geladen")
         private set
 
-    var routeStatus by mutableStateOf("Routenstatus wird geladen ...")
+    var routeStatus by mutableStateOf("Noch kein Bericht geladen.")
         private set
 
     var routeDetails by mutableStateOf("")
         private set
 
-    var autopilotStatus by mutableStateOf<dev.openhands.devbox.data.AutopilotStatus?>(null)
+    var routeReportLoading by mutableStateOf(false)
+        private set
+
+    var autopilotStatus by mutableStateOf<AutopilotStatus?>(null)
         private set
 
     var capabilityAuditStatus by mutableStateOf("")
@@ -104,6 +108,8 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     private var activeJob: Job? = null
     private var insightJob: Job? = null
     private var memoryJob: Job? = null
+    private var routeReportJob: Job? = null
+    private var routeGeneration = 0L
     private var memoryGeneration = 0L
     private var attachmentReads = 0
     private var targetEpoch = 0L
@@ -182,6 +188,15 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             next.copy(livePreviewUrl = "") else next
         store.save(scoped)
         settings = scoped
+        if (tokenChanged || controlChanged) {
+            ++routeGeneration
+            routeReportJob?.cancel()
+            routeReportLoading = false
+            autopilotStatus = null
+            routeStatus = "Noch kein Bericht geladen."
+            routeDetails = ""
+            capabilityAuditStatus = ""
+        }
         if (prev != target || tokenChanged || controlChanged) {
             ++targetEpoch
             ++memoryGeneration
@@ -234,78 +249,70 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    /** Liest den zuletzt veröffentlichten Live-Status des LLM-Autopiloten. */
+    /** A single in-flight read shared by Swarm, Atlas, and Project Hub. */
     fun loadRouteStatus() {
-        if (settings.token.isBlank()) {
-            autopilotStatus = null
-            routeStatus = "GitHub-Token fehlt."
-            routeDetails = ""
+        if (routeReportLoading) return
+        val token = settings.token
+        val repo = settings.controlRepoFullName
+        autopilotStatus = null
+        routeDetails = ""
+        if (WorkspaceLinks.repository(repo) == null || token.isBlank()) {
+            routeStatus = "GitHub-Zugang und Steuer-Repository in den Einstellungen prüfen."
             return
         }
-        routeStatus = "Routenstatus wird geladen ..."
-        viewModelScope.launch {
+
+        val generation = ++routeGeneration
+        routeReportLoading = true
+        routeStatus = "Autopilot-Bericht wird geladen …"
+        routeReportJob = viewModelScope.launch {
             try {
-                val raw = GitHubApi { settings.token }.readRepositoryFile(
-                    settings.controlRepoFullName,
-                    "status.json",
-                    ref = "autopilot/status",
-                )
-                val report = kotlinx.serialization.json.Json {
-                    ignoreUnknownKeys = true
-                    isLenient = true
-                }.decodeFromString(dev.openhands.devbox.data.AutopilotStatus.serializer(), raw)
-                autopilotStatus = report
-                val reachable = report.routes.count { it.chatOk }
-                val toolReady = report.routes.count { it.chatOk && it.toolsOk }
-                val best = report.best
-                if (best == null) {
-                    routeStatus = if (report.toolProbe == true && reachable > 0) {
-                        "Keine bestätigte Werkzeugroute im letzten Bericht."
-                    } else {
-                        "Keine erreichbare Route im letzten Bericht."
-                    }
-                    routeDetails = "$reachable Chat-Routen erreichbar · $toolReady mit Werkzeugtest · ${report.generatedAt ?: "Zeitpunkt unbekannt"}"
-                } else {
-                    routeStatus = "Beste Route: ${best.provider.orEmpty()} / ${best.model.orEmpty()}"
-                    routeDetails = "$reachable Chat-Routen erreichbar · $toolReady mit Werkzeugaufruf bestätigt · ${best.latencyMs ?: "?"} ms · ${report.generatedAt ?: "Zeitpunkt unbekannt"}"
+                val raw = GitHubApi { token }.readRepositoryFile(repo, "status.json", ref = "autopilot/status")
+                val report = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
+                    .decodeFromString(AutopilotStatus.serializer(), raw)
+                if (generation == routeGeneration) {
+                    autopilotStatus = report
+                    routeStatus = "Letzter veröffentlichter Bericht aus $repo"
+                    routeDetails = "Kein Nachweis für die Route des gewählten Laufs."
                 }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (error: GitHubApi.ApiException) {
-                autopilotStatus = null
-                routeStatus = if (error.code == 404) {
-                    "Noch kein Autopilot-Bericht vorhanden."
-                } else {
-                    "Routenstatus nicht verfügbar: ${error.message}"
+                if (generation == routeGeneration) {
+                    routeStatus = if (error.code == 404) "Kein veröffentlichter Bericht verfügbar."
+                        else "Bericht nicht verfügbar. GitHub-Verbindung und Zugriff prüfen."
                 }
-                routeDetails = ""
-            } catch (error: Exception) {
-                autopilotStatus = null
-                routeStatus = "Routenstatus nicht verfügbar: ${error.message ?: "unbekannter Fehler"}"
-                routeDetails = ""
+            } catch (_: Exception) {
+                if (generation == routeGeneration) routeStatus = "Bericht nicht verfügbar oder ungültig."
+            } finally {
+                if (generation == routeGeneration) routeReportLoading = false
             }
         }
     }
 
-    /** Startet auf ausdrücklichen Tastendruck den vorhandenen LLM- und Tool-Call-Audit. */
+    /** Dispatch only on explicit request; the acknowledgment is not test evidence. */
     fun startCapabilityAudit() {
         if (capabilityAuditBusy) return
-        if (settings.token.isBlank()) {
-            capabilityAuditStatus = "GitHub-Token fehlt. Bitte zuerst in den Einstellungen hinterlegen."
+        val token = settings.token
+        val repo = settings.controlRepoFullName
+        if (WorkspaceLinks.repository(repo) == null || token.isBlank()) {
+            capabilityAuditStatus = "GitHub-Zugang und Steuer-Repository in den Einstellungen prüfen."
             return
         }
         capabilityAuditBusy = true
-        capabilityAuditStatus = "Autopilot-Prüfung wird gestartet ..."
+        capabilityAuditStatus = "Autopilot-Prüfung wird gestartet …"
         viewModelScope.launch {
             try {
-                GitHubApi { settings.token }.dispatch(
-                    controlRepo = settings.controlRepoFullName,
-                    workflowFile = "llm-autopilot.yml",
-                    ref = "main",
-                    inputs = mapOf("tool_probe" to "true"),
-                )
-                capabilityAuditStatus = "Prüfung gestartet. Ergebnis nach Abschluss hier aktualisieren."
-                loadRecentWorkflowRuns()
-            } catch (error: Exception) {
-                capabilityAuditStatus = "Prüfung konnte nicht gestartet werden: ${error.message ?: "unbekannter Fehler"}"
+                GitHubApi { token }.dispatch(repo, "llm-autopilot.yml", "main", mapOf("tool_probe" to "true"))
+                if (settings.controlRepoFullName == repo && settings.token == token) {
+                    capabilityAuditStatus = "An GitHub übermittelt. Den Lauf im Workspace verfolgen und danach den Bericht laden."
+                    loadRecentWorkflowRuns()
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                if (settings.controlRepoFullName == repo && settings.token == token) {
+                    capabilityAuditStatus = "Start nicht bestätigt. Vor erneutem Start die GitHub-Läufe kontrollieren."
+                }
             } finally {
                 capabilityAuditBusy = false
             }

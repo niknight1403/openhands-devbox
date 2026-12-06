@@ -38,7 +38,9 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import datetime, timezone
 
+import kilo_free
 import local_llm_router
+import unified_router
 
 USER_AGENT = "openhands-devbox-free-route-hunter/1.0"
 DEFAULT_TIMEOUT = 20.0
@@ -144,6 +146,14 @@ PROVIDERS: tuple[Provider, ...] = (
         priority=90,
         paid=True,
         note="kostenpflichtig, nur als ausdrücklicher Notnagel",
+    ),
+    Provider(
+        name=kilo_free.PROVIDER,
+        base_url=kilo_free.API_BASE,
+        key_envs=(),
+        priority=94,
+        needs_key=False,
+        note="anonym und nur für ausdrücklich freigegebene öffentliche Zielprojekte",
     ),
     Provider(
         name="pollinations",
@@ -322,6 +332,8 @@ def available_providers(env: dict[str, str], include_paid: bool = False) -> list
     """Anbieter, die mit den vorhandenen Zugangsdaten tatsächlich nutzbar sind."""
     usable: list[Provider] = []
     for provider in sorted(PROVIDERS, key=lambda item: item.priority):
+        if provider.name == kilo_free.PROVIDER and not kilo_free.opted_in(env):
+            continue
         if provider.paid and not include_paid:
             continue
         if provider.needs_key and not provider_credential(provider, env):
@@ -499,10 +511,11 @@ def ping_route(provider: Provider, model: str, api_key: str, timeout: float = DE
     )
     started = time.perf_counter()
     try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:  # nosec B310 - Endpunkt stammt aus dem geprueften Routenkatalog (nur https)
-            raw = response.read()
+        open_probe = kilo_free.open_fixed if provider.name == kilo_free.PROVIDER else urllib.request.urlopen
+        with open_probe(request, timeout=timeout) as response:  # nosec B310
+            raw = response.read(128 * 1024 + 1)
             latency = int((time.perf_counter() - started) * 1000)
-            chat_ok = 200 <= response.status < 300
+            chat_ok = 200 <= response.status < 300 and len(raw) <= 128 * 1024
             try:
                 answer = json.loads(raw.decode("utf-8")) if raw else None
             except (UnicodeDecodeError, json.JSONDecodeError):
@@ -523,10 +536,20 @@ def build_candidates(
     max_per_provider: int = DEFAULT_MAX_PER_PROVIDER,
     include_paid: bool = False,
     timeout: float = DEFAULT_TIMEOUT,
+    discover_kilo=kilo_free.discover,
 ) -> list[ModelInfo]:
     """Baut die geordnete Kandidatenliste aus Wunschmodell und vorhandenen Schlüsseln."""
     exclude = excluded_labels(env)
     openrouter_catalog: dict[str, ModelInfo] | None = None
+    kilo_catalog: dict[str, ModelInfo] | None = None
+
+    def current_kilo() -> dict[str, ModelInfo]:
+        nonlocal kilo_catalog
+        if kilo_catalog is None:
+            rows = discover_kilo(env, timeout) if kilo_free.opted_in(env) else []
+            kilo_catalog = {model: ModelInfo(kilo_free.PROVIDER, model, context, supports_tools=True)
+                            for model, context in rows}
+        return kilo_catalog
 
     def current_openrouter() -> dict[str, ModelInfo]:
         """One current zero-price catalog at most; no stale hint can replace it."""
@@ -551,6 +574,9 @@ def build_candidates(
         info = forced[0]
         if not usable_candidate(info):
             return []
+        if info.provider == kilo_free.PROVIDER:
+            proven = current_kilo().get(info.model)
+            return [proven] if proven is not None else []
         if info.provider == "openrouter" and not include_paid:
             proven = current_openrouter().get(info.model)
             return [proven] if proven is not None else []
@@ -565,7 +591,9 @@ def build_candidates(
             continue
         if provider.needs_key and not provider_credential(provider, env):
             continue
-        if provider.discover:
+        if provider.name == kilo_free.PROVIDER:
+            models = list(current_kilo().values())
+        elif provider.discover:
             models = list(current_openrouter().values())
         else:
             models = [ModelInfo(provider=provider.name, model=model) for model in configured_models(provider, env)]
@@ -575,7 +603,12 @@ def build_candidates(
     for hint in load_status_hints(env):
         if not usable_candidate(hint):
             continue
-        if hint.provider == "openrouter":
+        if hint.provider == kilo_free.PROVIDER:
+            metadata = current_kilo().get(hint.model)
+            if metadata is None:
+                continue
+            hint = metadata
+        elif hint.provider == "openrouter":
             metadata = current_openrouter().get(hint.model)
             if metadata is None:
                 continue
@@ -781,6 +814,59 @@ def run_local(environment: dict[str, str], args: argparse.Namespace, timeout: fl
     return 0
 
 
+def run_central(environment: dict[str, str], args: argparse.Namespace, timeout: float) -> int:
+    """Konfigurierte zentrale Route niemals durch Direktanbieter ersetzen."""
+    try:
+        route = unified_router.load_config(environment)
+        unified_router.validate_model(environment.get("MODEL_INPUT") or environment.get("HUNTER_MODEL") or "")
+        if excluded_labels(environment) & {unified_router.PROVIDER, unified_router.MODEL,
+                                          f"{unified_router.PROVIDER}:{unified_router.MODEL}"}:
+            raise ValueError("Die Zentralroute ist für diesen Lauf ausgeschlossen.")
+    except ValueError as error:
+        print(f"::error::{error} Kein Direktanbieter-Fallback.")
+        return 7
+
+    if args.list:
+        print(f"  {unified_router.PROVIDER}:{unified_router.MODEL} → {unified_router.LITELLM_MODEL} (nicht geprüft)")
+        return 0
+
+    # Der normale Hunter qualifiziert ausschließlich echte Werkzeugrouten.
+    check = unified_router.probe(route, timeout, require_tools=True)
+    identity = {"provider": unified_router.PROVIDER, "model": unified_router.MODEL}
+    evidence = {"latency_ms": check.latency_ms, "chat_ok": check.chat_ok, "tools_ok": check.tools_ok}
+    report = {
+        "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "mode": "central",
+        "free_only": True,
+        "chosen": {**identity, **evidence, "litellm_model": unified_router.LITELLM_MODEL} if check.ok else None,
+        "checked": [{**identity, **evidence, "ok": check.ok, "status": check.status}],
+        "providers_available": [unified_router.PROVIDER],
+        "providers_missing_key": [],
+        "hint": "Nur der zentrale Alias wurde geprüft; keine Aussage über einzelne Anbieter.",
+    }
+    report_path = args.report or environment.get("HUNTER_REPORT", "")
+    if report_path:
+        with open(report_path, "w", encoding="utf-8") as handle:
+            json.dump(report, handle, indent=2, ensure_ascii=False)
+            handle.write("\n")
+    if args.summary and environment.get("GITHUB_STEP_SUMMARY"):
+        with open(environment["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as handle:
+            handle.write(summary_markdown(report))
+    if args.json:
+        print(json.dumps(report, ensure_ascii=False, indent=2))
+    if not check.ok:
+        print(f"::error::Zentrale Gratisroute ohne Chat- und Werkzeugnachweis ({check.status}). Kein Direktanbieter-Fallback.")
+        return 4
+    write_env(
+        route.exports(),
+        args.env_file if args.env_file is not None else environment.get("GITHUB_ENV"),
+        # nosec B604 - write_env ist eine eigene Funktion, kein Shell-Aufruf
+        shell=args.shell_export,
+    )
+    print(f"::notice::Zentrale Gratisroute bereit: {unified_router.LITELLM_MODEL} ({check.latency_ms} ms).")
+    return 0
+
+
 def build_report(
     chosen: ModelInfo | None,
     check: RouteCheck | None,
@@ -820,6 +906,9 @@ def summary_markdown(report: dict) -> str:
     lines = ["### Free Route Hunter", ""]
     if report.get("mode") == "local":
         lines.append(f"- Modus: offline, nur lokale Route `{report.get('base_url', '')}`")
+    elif report.get("mode") == "central":
+        lines.append("- Modus: zentrale Gratisroute, kein Direktanbieter-Fallback")
+        lines.append("- Werkzeugprüfung des Alias; keine Einzelanbieter-Abnahme")
     if chosen:
         lines.append(f"- Route: `{chosen['provider']}` / `{chosen['model']}` ({chosen['latency_ms']} ms)")
         chat_status = "ja" if chosen.get("chat_ok") else "nein"
@@ -829,7 +918,7 @@ def summary_markdown(report: dict) -> str:
         lines.append("- Route: keine erreichbare Gratis-Route")
     lines.append(f"- Geprüfte Kandidaten: {len(checked)}")
     available = report.get("providers_available") or []
-    lines.append(f"- Anbieter mit Schlüssel: {', '.join(available) if available else 'keiner'}")
+    lines.append(f"- Konfigurierte Anbieter: {', '.join(available) if available else 'keiner'}")
     missing = report.get("providers_missing_key") or []
     if missing:
         lines.append(f"- Ohne Schlüssel: {', '.join(missing)}")
@@ -871,16 +960,18 @@ def main(argv: list[str] | None = None, env: dict[str, str] | None = None, disco
         environment["HUNTER_STATUS_FILE"] = args.status_file
 
     timeout = args.timeout or float(environment.get("HUNTER_TIMEOUT", DEFAULT_TIMEOUT) or DEFAULT_TIMEOUT)
-    max_per_provider = args.max_per_provider or int(
-        environment.get("HUNTER_MAX_PER_PROVIDER", DEFAULT_MAX_PER_PROVIDER) or DEFAULT_MAX_PER_PROVIDER
-    )
-    include_paid = args.include_paid or environment.get("HUNTER_ALLOW_PAID", "").strip() in {"1", "true", "yes"}
-
     # Offline-Modus: die lokale Route ist die einzige Route. Cloud-Kandidaten
     # werden weder gebaut noch geprüft, damit kein Ersatzversuch dorthin führt.
     if local_llm_router.offline_requested(environment):
         return run_local(environment, args, timeout, ping=ping)
 
+    if unified_router.selected(environment):
+        return run_central(environment, args, timeout)
+
+    max_per_provider = args.max_per_provider or int(
+        environment.get("HUNTER_MAX_PER_PROVIDER", DEFAULT_MAX_PER_PROVIDER) or DEFAULT_MAX_PER_PROVIDER
+    )
+    include_paid = args.include_paid or environment.get("HUNTER_ALLOW_PAID", "").strip() in {"1", "true", "yes"}
     providers = available_providers(environment, include_paid=include_paid)
     candidates = build_candidates(
         environment,

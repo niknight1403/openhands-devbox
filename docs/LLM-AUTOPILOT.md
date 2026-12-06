@@ -164,3 +164,9 @@ wieder mit der vollen Kaskade.
 `tests/test_llm_autopilot.py` prüft Katalog-Auswertung, Kandidatenaufbau,
 Werkzeugerkennung, Ranking, Skill-Prüfung, Pack-Validierung, Installation,
 Status-Erzeugung und Exit-Codes — vollständig offline.
+
+Der Status unterscheidet den zentralen Nur-Gratis-Modus von der internen
+Kaskade. Chat und Werkzeugaufruf werden getrennt ausgewiesen. Die Android-App
+markiert fehlende, ungültige oder mehr als sechs Stunden alte Prüfberichte
+nicht grün. Konfiguration und Datenschutz der Alternativen:
+[Free Route Hunter](FREE-ROUTE-HUNTER.md#zentrale-freiroute-und-kostenlose-alternativen).
