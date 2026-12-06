@@ -22,6 +22,8 @@ on:
       - "tests/test_android_ui_smoke.py"
       - "tests/test_android_release_tag.py"
       - ".github/workflows/android-build.yml"
+      - "dot-web/**"
+      - "docs/ANDROID-RELEASE-NOTES.md"
   pull_request:
     paths:
       - "android/**"
@@ -31,14 +33,18 @@ on:
       - "tests/test_android_ui_smoke.py"
       - "tests/test_android_release_tag.py"
       - ".github/workflows/android-build.yml"
+      - "dot-web/**"
+      - "docs/ANDROID-RELEASE-NOTES.md"
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   apk:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    outputs:
+      version_name: ${{ steps.apk-metadata.outputs.version_name }}
     steps:
       - name: Repository auschecken
         uses: actions/checkout@v4
@@ -76,6 +82,21 @@ jobs:
         working-directory: android
         run: ./gradlew --no-daemon --console=plain assembleDebug
 
+      - name: APK-Signatur und Version prüfen
+        id: apk-metadata
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:?Android SDK fehlt}}"
+          TOOLS="$SDK_ROOT/build-tools/34.0.0"
+          APK="android/app/build/outputs/apk/debug/app-debug.apk"
+          "$TOOLS/apksigner" verify --verbose "$APK"
+          VERSION_NAME="$("$TOOLS/aapt" dump badging "$APK" | sed -n "s/^package:.* versionName='\([0-9.]*\)'.*/\1/p")"
+          [[ "$VERSION_NAME" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          printf 'version_name=%s\n' "$VERSION_NAME" >> "$GITHUB_OUTPUT"
+
+      - name: Web-Tests
+        run: node --test dot-web/*.test.mjs
+
       - name: APK als Artefakt bereitstellen
         uses: actions/upload-artifact@v4
         with:
@@ -83,41 +104,12 @@ jobs:
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
 
-      - name: Release mit APK veröffentlichen
-        if: >-
-          startsWith(github.ref, 'refs/tags/') ||
-          (github.event_name == 'workflow_dispatch' && inputs.release_tag != '') ||
-          (github.event_name == 'push' && github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'release(android): v'))
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          set -euo pipefail
-          RELEASE_TAG="${{ inputs.release_tag || github.ref_name }}"
-          if [[ "$GITHUB_EVENT_NAME" == "push" && "$GITHUB_REF" == "refs/heads/main" ]]; then
-            RELEASE_TAG="$(python3 scripts/android_release_tag.py "$GITHUB_EVENT_NAME" "$GITHUB_REF" "$GITHUB_EVENT_PATH")"
-          fi
-          if [[ ! "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-android$ ]]; then
-            echo "::error::Release tag must match vMAJOR.MINOR.PATCH-android"
-            exit 1
-          fi
-          if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            echo "::error::Release $RELEASE_TAG already exists"
-            exit 1
-          fi
-          test -s android/app/build/outputs/apk/debug/app-debug.apk
-          cp android/app/build/outputs/apk/debug/app-debug.apk "openhands-devbox-${RELEASE_TAG}.apk"
-          sha256sum "openhands-devbox-${RELEASE_TAG}.apk" > "openhands-devbox-${RELEASE_TAG}.apk.sha256"
-          gh release create "$RELEASE_TAG" "openhands-devbox-${RELEASE_TAG}.apk" "openhands-devbox-${RELEASE_TAG}.apk.sha256" \
-            --target "$GITHUB_SHA" \
-            --repo "$GITHUB_REPOSITORY" \
-            --title "OpenHands Devbox ${RELEASE_TAG}" \
-            --notes "Debug-APK der OpenHands-Steuer-App. Installation über Android-Einstellungen (unbekannte Quellen) erlauben."
-
-
   emulator-smoke:
     name: Android-Emulator · Swarm-Deck
     needs: apk
-    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
+    if: >-
+      github.event_name == 'pull_request' || github.ref == 'refs/heads/main' ||
+      startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     timeout-minutes: 18
     permissions:
@@ -153,3 +145,66 @@ jobs:
           name: openhands-devbox-emulator-smoke
           path: ${{ runner.temp }}/devbox-emulator-logs/
           if-no-files-found: warn
+
+  release:
+    name: APK und Web veröffentlichen
+    needs: [apk, emulator-smoke]
+    if: >-
+      startsWith(github.ref, 'refs/tags/v') ||
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.release_tag != '') ||
+      (github.event_name == 'push' && github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'release(android): v'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: openhands-devbox-apk
+          path: release-bin
+
+      - name: Geprüfte APK und Web-Paket veröffentlichen
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REQUESTED_RELEASE_TAG: ${{ inputs.release_tag }}
+          APK_VERSION_NAME: ${{ needs.apk.outputs.version_name }}
+        run: |
+          set -euo pipefail
+          RELEASE_TAG="$(python3 scripts/android_release_tag.py "$GITHUB_EVENT_NAME" "$GITHUB_REF" "$GITHUB_EVENT_PATH" "$REQUESTED_RELEASE_TAG")"
+          if [[ "$RELEASE_TAG" != "v${APK_VERSION_NAME}-android" ]]; then
+            echo "::error::Release-Tag und Version der geprüften APK stimmen nicht überein"
+            exit 1
+          fi
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            comparison="$(gh api "repos/$GITHUB_REPOSITORY/compare/$GITHUB_SHA...main" --jq .status)"
+            [[ "$comparison" == "ahead" || "$comparison" == "identical" ]]
+          fi
+          if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "::error::Release existiert bereits: $RELEASE_TAG"
+            exit 1
+          fi
+          existing="$(git ls-remote --tags origin "refs/tags/$RELEASE_TAG" "refs/tags/$RELEASE_TAG^{}")"
+          if [[ -n "$existing" ]]; then
+            tag_sha="$(awk 'END {print $1}' <<<"$existing")"
+            if [[ "$tag_sha" != "$GITHUB_SHA" ]]; then
+              echo "::error::Tag zeigt auf einen anderen Commit"
+              exit 1
+            fi
+          fi
+          APK="openhands-devbox-${RELEASE_TAG}.apk"
+          WEB="openhands-devbox-web-${APK_VERSION_NAME}.zip"
+          test -s release-bin/app-debug.apk
+          cp release-bin/app-debug.apk "$APK"
+          git archive --format=zip --output="$WEB" "$GITHUB_SHA" -- \
+            dot-web/index.html dot-web/style.css dot-web/workspace.mjs dot-web/atlas-policy.mjs
+          unzip -tq "$WEB"
+          sha256sum "$APK" "$WEB" > SHA256SUMS.txt
+          gh release create "$RELEASE_TAG" "$APK" "$WEB" SHA256SUMS.txt \
+            --target "$GITHUB_SHA" \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "OpenHands Devbox ${RELEASE_TAG}" \
+            --notes-file docs/ANDROID-RELEASE-NOTES.md
