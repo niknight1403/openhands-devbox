@@ -419,10 +419,12 @@ jobs:
           # nicht erreichbar; dafür braucht es einen Self-Hosted-Runner.
           LLM_OFFLINE: ${{ vars.LLM_OFFLINE }}
           LOCAL_LLM_CONFIG: control/config/local-llm.env
+          FREE_ROUTE_HUNTER_API_BASE: ${{ vars.FREE_ROUTE_HUNTER_API_BASE }}
+          FREE_ROUTE_HUNTER_ROUTER_KEY: ${{ secrets.MASTER_ROUTER_KEY }}
+          HUNTER_KILO_PUBLIC_TARGETS: ${{ vars.HUNTER_KILO_PUBLIC_TARGETS }}
           # Jeder hinterlegte Schlüssel erweitert die Jagd automatisch; fehlende
           # Secrets werden übersprungen, nicht als Fehler behandelt.
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
-          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
           CEREBRAS_API_KEY: ${{ secrets.CEREBRAS_API_KEY }}
@@ -433,7 +435,9 @@ jobs:
           HUNTER_ALLOW_PAID: "0"
         run: |
           set -euo pipefail
+          umask 077
           python3 control/scripts/free_route_hunter.py \
+            --env-file "$RUNNER_TEMP/route.env" --shell-export \
             --report "$RUNNER_TEMP/route-report.json" \
             --status-file "$RUNNER_TEMP/autopilot-status.json" \
             --summary
@@ -455,10 +459,12 @@ jobs:
           # Offline-Modus bei der lokalen Route.
           LLM_OFFLINE: ${{ vars.LLM_OFFLINE }}
           LOCAL_LLM_CONFIG: control/config/local-llm.env
+          FREE_ROUTE_HUNTER_API_BASE: ${{ vars.FREE_ROUTE_HUNTER_API_BASE }}
+          FREE_ROUTE_HUNTER_ROUTER_KEY: ${{ secrets.MASTER_ROUTER_KEY }}
+          HUNTER_KILO_PUBLIC_TARGETS: ${{ vars.HUNTER_KILO_PUBLIC_TARGETS }}
           # Ohne diese Schluessel findet der Ersatzversuch im Schritt unten
           # keine echte Alternative und faellt auf die keyless-Route zurueck.
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
-          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
           CEREBRAS_API_KEY: ${{ secrets.CEREBRAS_API_KEY }}
@@ -467,6 +473,13 @@ jobs:
           GH_MODELS_TOKEN: ${{ secrets.GH_MODELS_TOKEN }}
         run: |
           set -euo pipefail
+          umask 077
+          if [[ ! -s "$RUNNER_TEMP/route.env" ]]; then
+            echo "::error::Keine Route aus der Startprüfung."
+            exit 1
+          fi
+          . "$RUNNER_TEMP/route.env"
+          export HUNTER_ALLOW_PAID=0
           if [ -z "${LLM_MODEL:-}" ] || [ -z "${LLM_API_KEY:-}" ]; then
             echo "::error::Keine geprüfte Modellroute vorhanden; Lauf wird nicht gestartet."
             exit 1
@@ -529,7 +542,13 @@ jobs:
                 cli=(timeout --signal=TERM --kill-after=10s 12m "${cli[@]}")
               fi
               cd workspace
-              if "${cli[@]}" >"$log_path" 2>&1; then
+              if (
+                # Rohschlüssel der Anbieterkaskade bleiben im Hunter. Der
+                # OpenHands-Prozess erhält nur den Schlüssel der geprüften Route.
+                unset OPENAI_API_KEY OPENROUTER_API_KEY GEMINI_API_KEY GOOGLE_API_KEY GROQ_API_KEY \
+                  CEREBRAS_API_KEY MISTRAL_API_KEY HF_TOKEN GH_MODELS_TOKEN FREE_ROUTE_HUNTER_ROUTER_KEY
+                "${cli[@]}"
+              ) >"$log_path" 2>&1; then
                 exit_code=0
               else
                 exit_code=$?
@@ -561,6 +580,10 @@ jobs:
               fi
               if [ "$attempt" -ge "$ROUTE_RETRIES" ]; then
                 echo "::error::OpenHands-Rolle ${role} fehlgeschlagen; sensible Roh-Logs werden nicht ausgegeben."
+                return 1
+              fi
+              if [[ "${LLM_ROUTE_PROVIDER:-}" == free-route-hunter ]]; then
+                echo "::error::Zentrale Gratisroute ausgefallen; kein direkter Ersatzanbieter."
                 return 1
               fi
               attempt=$((attempt + 1))

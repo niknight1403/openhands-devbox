@@ -174,3 +174,28 @@ die Fehlerklassifikation, die Maskierung und die Eingrenzung auf neue Gespräche
 `tests/test_workflow_routes.py` hält fest, dass der Workflow wirklich je Versuch
 auswertet und Fehler ohne Routenbezug sofort abbricht. Die Tests laufen offline,
 ohne Netzwerkaufruf.
+
+## Zentrale Freiroute und kostenlose Alternativen
+
+Die Reihenfolge ist fest: **Offline → zentraler Router → interne Kaskade**.
+`LLM_OFFLINE=1` schließt externe Routen aus. Im zentralen Modus nutzt
+OpenHands ausschließlich `openai/free`; fehlende Konfiguration oder ein
+fehlgeschlagener Chat-/Werkzeugtest darf nicht auf direkte Anbieter wechseln.
+Dafür die vertrauenswürdige HTTPS-`/v1`-Adresse als GitHub-Variable
+`FREE_ROUTE_HUNTER_API_BASE` und den Schlüssel als GitHub-Secret
+`MASTER_ROUTER_KEY` hinterlegen. Im Codespace heißt die Secret-Variable
+`FREE_ROUTE_HUNTER_ROUTER_KEY`. Die Adresse und das Serverversprechen, dass
+`free` niemals abrechnet, liegen in der Verantwortung des Router-Betreibers.
+
+In der internen Kaskade kann `HUNTER_KILO_PUBLIC_TARGETS` für ausdrücklich
+freigegebene öffentliche Repositories (kommagetrennt, `owner/repo`) Kilo als
+anonyme Alternative aktivieren. Verwende die Freigabe nur für Aufgaben ohne
+vertrauliche Inhalte. Die Devbox überprüft für jeden Lauf, dass das Ziel
+tatsächlich öffentlich ist. Sie prüft Kilos Live-Katalog auf expliziten
+Nullpreis, `:free`-Kennung, Tool-Unterstützung und mindestens 16.000 Tokens
+Kontext. Automatische Aliase und ausgeschlossene Test-/Trial-Kanäle werden
+nicht verwendet. Das sind zunächst Kandidaten; erst erfolgreiche Antwort und
+valider Werkzeugaufruf machen eine Route einsatzbereit. Kein kostenpflichtiger
+Fallback in den mitgelieferten GitHub-Aufgaben. Die
+[Kilo-Dokumentation](https://kilo.ai/docs/gateway/authentication) beschreibt
+den anonymen Zugang zu Gratismodellen.

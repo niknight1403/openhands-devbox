@@ -117,9 +117,15 @@ class SwarmExecution(unittest.TestCase):
             (path / "control").mkdir()
             (path / "control/AGENTS.md").write_text("Test", encoding="utf-8")
             (path / "workspace").mkdir()
+            (path / "route.env").write_text(
+                "export LLM_MODEL=fixture\nexport LLM_API_KEY=fixture\n"
+                + ("export LLM_ROUTE_PROVIDER=free-route-hunter\n" if mode == "central" else ""),
+                encoding="utf-8",
+            )
             harness = r"""
 sleep() { :; }
 openhands() {
+  [[ -z "${OPENROUTER_API_KEY:-}" && -z "${FREE_ROUTE_HUNTER_ROUTER_KEY:-}" ]] || return 92
   printf 'CLI\n' >> "$RUNNER_TEMP/trace"
   case "$HARNESS_MODE" in timeout) return 124 ;; unknown) return 9 ;; esac
 }
@@ -133,7 +139,7 @@ python3() {
     *--record*)
       if [[ "$HARNESS_MODE" == snapshot ]]; then return 2; else return 0; fi ;;
     *--since-state*)
-      if [[ "$HARNESS_MODE" == route ]]; then
+      if [[ "$HARNESS_MODE" == route || "$HARNESS_MODE" == central ]]; then
         local n
         n=$(wc -l < "$RUNNER_TEMP/trace")
         if (( n % 2 == 1 )); then return 3; fi
@@ -150,6 +156,7 @@ python3() {
                 "PATH": os.environ["PATH"], "RUNNER_TEMP": folder, "GITHUB_WORKSPACE": folder, "PROFILE": "swarm",
                 "HARNESS_MODE": mode, "LLM_MODEL": "fixture", "LLM_API_KEY": "fixture", "TASK_B64": "VGVzdA==",
                 "ROUTE_RETRIES": "99", "HUNTER_ALLOW_PAID": "1",
+                "OPENROUTER_API_KEY": "fixture-direct-key", "FREE_ROUTE_HUNTER_ROUTER_KEY": "fixture-central-key",
             }
             result = subprocess.run(["bash", "-c", harness + EXECUTE], env=env, cwd=path, text=True, capture_output=True)
             trace = path / "trace"
@@ -162,6 +169,12 @@ python3() {
         roles = ["architect", "implementer", "ux", "testing", "reviewer"]
         indices = [result.stdout.index(f"OpenHands-Rolle: {role}") for role in roles]
         self.assertEqual(indices, sorted(indices))
+
+    def test_central_route_failure_never_falls_back_to_direct_providers(self):
+        result, calls = self.execute("central")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(len(calls), 1)
+        self.assertIn("kein direkter Ersatzanbieter", result.stdout)
 
     def test_confirmed_route_failover_has_fixed_global_budget(self):
         result, calls = self.execute("route")

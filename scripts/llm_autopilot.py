@@ -40,7 +40,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import free_route_hunter as hunter
+import kilo_free
 import local_llm_router
+import unified_router
 
 USER_AGENT = "openhands-devbox-llm-autopilot/1.0"
 DEFAULT_TIMEOUT = 20.0
@@ -185,9 +187,13 @@ def builtin_routes(env: dict[str, str], discover, timeout: float, max_per_provid
     """Die bekannten Anbieter aus dem Free Route Hunter als Katalogrouten."""
     routes: list[CatalogRoute] = []
     for provider in hunter.PROVIDERS:
+        if provider.paid:
+            continue
         if provider.needs_key and not provider.credential(env):
             continue
-        if provider.discover:
+        if provider.name == kilo_free.PROVIDER:
+            models = tuple(model for model, _ in kilo_free.discover(env, timeout)[:max_per_provider])
+        elif provider.discover:
             models = tuple(info.model for info in discover(timeout, env)[:max_per_provider])
         else:
             models = provider.models[:max_per_provider]
@@ -238,8 +244,11 @@ def post_json(url: str, payload: dict, api_key: str, timeout: float) -> tuple[in
     request = urllib.request.Request(url, data=body, headers=headers, method="POST")
     started = time.perf_counter()
     try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:  # nosec B310 - Endpunkt stammt aus dem geprueften Routenkatalog (nur https)
-            raw = response.read()
+        open_probe = kilo_free.open_fixed if url == kilo_free.API_BASE + "/chat/completions" else urllib.request.urlopen
+        with open_probe(request, timeout=timeout) as response:  # nosec B310
+            raw = response.read(128 * 1024 + 1)
+            if len(raw) > 128 * 1024:
+                return 0, None, int((time.perf_counter() - started) * 1000)
             latency = int((time.perf_counter() - started) * 1000)
             try:
                 return response.status, json.loads(raw.decode("utf-8")), latency
@@ -563,6 +572,7 @@ def run(
     fetch_text_fn=fetch_text,
     install_dir: str | None = None,
     packs_only: bool = False,
+    central_probe=unified_router.probe,
 ) -> dict:
     started = time.perf_counter()
     warnings: list[str] = []
@@ -593,6 +603,25 @@ def run(
     status["tool_probe"] = tool_probe
 
     offline = local_llm_router.offline_requested(env)
+    if not offline and unified_router.selected(env):
+        status["mode"] = "central"
+        item = {
+            "provider": unified_router.PROVIDER, "model": unified_router.MODEL,
+            "litellm_model": unified_router.LITELLM_MODEL, "origin": "configured-central",
+            "chat_ok": False, "tools_ok": False, "status": 0, "latency_ms": 0,
+        }
+        try:
+            route = unified_router.load_config(env)
+            result = central_probe(route, timeout, require_tools=tool_probe)
+            item.update(chat_ok=result.chat_ok, tools_ok=result.tools_ok, status=result.status,
+                        latency_ms=result.latency_ms)
+        except ValueError:
+            warnings.append("Zentraler Free Route Hunter falsch konfiguriert; keine Ersatzanbieter geprüft.")
+        status["routes"] = [item]
+        if item["chat_ok"] and (not tool_probe or item["tools_ok"]):
+            status["best"] = item
+        status["duration_s"] = round(time.perf_counter() - started, 1)
+        return status
     if offline:
         # Offline-Modus: nur lokale Katalogeinträge. Cloud-Anbieter und entfernte
         # Kataloge werden gar nicht erst geladen, damit kein Prüfaufruf dorthin geht.

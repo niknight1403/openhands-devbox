@@ -37,7 +37,6 @@ import dev.openhands.devbox.data.WorkspaceLinks
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.json.Json
 
 @Composable
 @OptIn(ExperimentalMaterial3Api::class)
@@ -53,6 +52,13 @@ fun DotWorkspaceScreen(
     onChat: () -> Unit,
     onPreview: () -> Unit,
     onSwarm: () -> Unit,
+    report: AutopilotStatus?,
+    reportState: String,
+    reportLoading: Boolean,
+    auditState: String,
+    auditing: Boolean,
+    onRefreshReport: () -> Unit,
+    onAudit: () -> Unit,
 ) {
     var revision by remember { mutableIntStateOf(0) }
     val repo = settings.controlRepoFullName
@@ -67,51 +73,8 @@ fun DotWorkspaceScreen(
     var runs by remember(repo, settings.token) { mutableStateOf(emptyList<WorkflowRun>()) }
     var runsState by remember(repo, settings.token) { mutableStateOf("Noch nicht geladen.") }
     var loading by remember(repo, settings.token) { mutableStateOf(false) }
-    var report by remember(repo, settings.token) { mutableStateOf<AutopilotStatus?>(null) }
-    var reportState by remember(repo, settings.token) { mutableStateOf("Noch kein Bericht geladen.") }
-    var reportLoading by remember(repo, settings.token) { mutableStateOf(false) }
-    var reportRevision by remember { mutableIntStateOf(0) }
-    var auditRequested by remember(repo, settings.token) { mutableIntStateOf(0) }
-    var auditing by remember(repo, settings.token) { mutableStateOf(false) }
-    var auditState by remember(repo, settings.token) { mutableStateOf("") }
-
-    LaunchedEffect(repo, settings.token, tab, reportRevision) {
-        if (tab != 3 || repoUrl == null || settings.token.isBlank()) return@LaunchedEffect
-        reportLoading = true
-        report = null
-        reportState = "Autopilot-Bericht wird geladen …"
-        try {
-            report = withContext(Dispatchers.IO) {
-                val value = GitHubApi { settings.token }.readRepositoryFile(repo, "status.json", ref = "autopilot/status")
-                Json { ignoreUnknownKeys = true }.decodeFromString(AutopilotStatus.serializer(), value)
-            }
-            reportState = "Letzter veröffentlichter Bericht aus $repo"
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (error: GitHubApi.ApiException) {
-            reportState = if (error.code == 404) "Kein veröffentlichter Bericht verfügbar."
-                else "Bericht nicht verfügbar. GitHub-Verbindung und Zugriff prüfen."
-        } catch (_: Exception) {
-            reportState = "Bericht nicht verfügbar oder ungültig."
-        } finally {
-            reportLoading = false
-        }
-    }
-    LaunchedEffect(repo, settings.token, auditRequested) {
-        if (auditRequested == 0 || repoUrl == null || settings.token.isBlank()) return@LaunchedEffect
-        auditing = true
-        try {
-            withContext(Dispatchers.IO) {
-                GitHubApi { settings.token }.dispatch(repo, "llm-autopilot.yml", "main", mapOf("tool_probe" to "true"))
-            }
-            auditState = "An GitHub übermittelt. Den Lauf im Workspace verfolgen und danach den Bericht laden."
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (_: Exception) {
-            auditState = "Start nicht bestätigt. Vor erneutem Start die GitHub-Läufe kontrollieren."
-        } finally {
-            auditing = false
-        }
+    LaunchedEffect(repo, settings.token, tab) {
+        if (tab == 3) onRefreshReport()
     }
     LaunchedEffect(repo, settings.token, tab, revision) {
         if (tab != 1) {
@@ -211,8 +174,8 @@ fun DotWorkspaceScreen(
                         canAudit = repoUrl != null && settings.token.isNotBlank(),
                         computerConfigured = canvasUrl != null,
                         previewConfigured = settings.livePreviewUrl.isNotBlank(),
-                        onRefresh = { reportRevision++ },
-                        onAudit = { if (!auditing) { auditing = true; auditRequested++ } },
+                        onRefresh = onRefreshReport,
+                        onAudit = onAudit,
                         onComputer = { onTab(0) },
                         onWorkspace = { onTab(1) },
                         onPreview = { onTab(2) },

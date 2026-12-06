@@ -34,8 +34,12 @@ jobs:
 
       - name: Routen jagen und Werkzeugrouten prüfen
         env:
+          LLM_OFFLINE: ${{ vars.LLM_OFFLINE }}
+          FREE_ROUTE_HUNTER_API_BASE: ${{ vars.FREE_ROUTE_HUNTER_API_BASE }}
+          FREE_ROUTE_HUNTER_ROUTER_KEY: ${{ secrets.MASTER_ROUTER_KEY }}
+          HUNTER_KILO_PUBLIC_TARGETS: ${{ vars.HUNTER_KILO_PUBLIC_TARGETS }}
+          TARGET_REPO: ${{ github.repository }}
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
-          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
           CEREBRAS_API_KEY: ${{ secrets.CEREBRAS_API_KEY }}

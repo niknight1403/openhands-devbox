@@ -102,6 +102,13 @@ private fun DevboxApp(viewModel: ChatViewModel = viewModel()) {
                 onChat = { screen = AppScreen.Chat },
                 onPreview = { previewBack = AppScreen.DotWorkspace; screen = AppScreen.LiveApp },
                 onSwarm = { screen = AppScreen.AgentSwarm },
+                report = viewModel.autopilotStatus,
+                reportState = viewModel.routeStatus,
+                reportLoading = viewModel.routeReportLoading,
+                auditState = viewModel.capabilityAuditStatus,
+                auditing = viewModel.capabilityAuditBusy,
+                onRefreshReport = viewModel::loadRouteStatus,
+                onAudit = viewModel::startCapabilityAudit,
             )
             AppScreen.Settings -> SettingsScreen(
                 settings = viewModel.settings,
@@ -118,16 +125,20 @@ private fun DevboxApp(viewModel: ChatViewModel = viewModel()) {
                 busy = viewModel.busy,
                 statusText = viewModel.statusText,
                 routeStatus = viewModel.routeStatus,
-                routeDetails = viewModel.routeDetails,
+                routeReportLoading = viewModel.routeReportLoading,
                 autopilotStatus = viewModel.autopilotStatus,
                 auditStatus = viewModel.capabilityAuditStatus,
                 auditBusy = viewModel.capabilityAuditBusy,
+                auditRepo = viewModel.settings.controlRepoFullName,
+                auditAllowed = viewModel.settings.token.isNotBlank() &&
+                    dev.openhands.devbox.data.WorkspaceLinks.repository(viewModel.settings.controlRepoFullName) != null,
                 workflowRuns = viewModel.recentWorkflowRuns,
                 workflowRunsStatus = viewModel.workflowRunsStatus,
                 onRefresh = {
                     viewModel.loadRouteStatus()
                     viewModel.loadRecentWorkflowRuns()
                 },
+                onRefreshRoutes = viewModel::loadRouteStatus,
                 onStartAudit = viewModel::startCapabilityAudit,
                 onSelectProfile = { selected ->
                     viewModel.updateSettings(viewModel.settings.copy(profile = selected))

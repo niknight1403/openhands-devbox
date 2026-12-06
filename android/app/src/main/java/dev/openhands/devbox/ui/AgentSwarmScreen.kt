@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -23,6 +24,10 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -46,19 +51,23 @@ fun AgentSwarmScreen(
     busy: Boolean,
     statusText: String,
     routeStatus: String,
-    routeDetails: String,
+    routeReportLoading: Boolean,
     autopilotStatus: AutopilotStatus?,
     auditStatus: String,
     auditBusy: Boolean,
+    auditRepo: String,
+    auditAllowed: Boolean,
     workflowRuns: List<WorkflowRun>,
     workflowRunsStatus: String,
     onRefresh: () -> Unit,
+    onRefreshRoutes: () -> Unit,
     onStartAudit: () -> Unit,
     onSelectProfile: (String) -> Unit,
     onOpenChat: () -> Unit,
     onBack: () -> Unit,
 ) {
-    LaunchedEffect(Unit) { onRefresh() }
+    var confirmAudit by remember(auditRepo) { mutableStateOf(false) }
+    LaunchedEffect(auditRepo) { onRefresh() }
 
     Scaffold(
         topBar = {
@@ -140,32 +149,11 @@ fun AgentSwarmScreen(
 
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically) {
-                        Text("Modell- & Tool-Readiness", style = MaterialTheme.typography.titleMedium)
-                        TextButton(onClick = onRefresh) { Text("Status laden") }
-                    }
-                    Text(routeStatus, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                    if (routeDetails.isNotBlank()) {
-                        Text(routeDetails, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    val toolCallState = when {
-                        autopilotStatus == null -> "Noch kein aktueller Prüfbericht"
-                        autopilotStatus.toolProbe != true -> "Tool-Call-Prüfung nicht bestätigt"
-                        autopilotStatus.best?.toolsOk == true -> "Echter Tool-Call bestätigt"
-                        autopilotStatus.routes.any { it.chatOk } -> "Chat erreichbar, aber kein Tool-Call bestätigt"
-                        else -> "Keine nutzbare Route bestätigt"
-                    }
-                    val toolCallReady = when {
-                        autopilotStatus == null || autopilotStatus.toolProbe != true -> null
-                        autopilotStatus.best?.toolsOk == true -> true
-                        else -> false
-                    }
-                    ReadinessRow("LLM-Tool-Calling", toolCallState, toolCallReady)
-                    val warnings = autopilotStatus?.warnings.orEmpty()
-                    if (warnings.isNotEmpty()) {
-                        Text("Hinweise: ${warnings.take(3).joinToString(" · ")}",
-                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                    Text("Free Route Hunter", style = MaterialTheme.typography.titleMedium)
+                    Text(routeStatus, style = MaterialTheme.typography.bodyMedium)
+                    FreeRouteStatus(autopilotStatus)
+                    OutlinedButton(onClick = onRefreshRoutes, enabled = !routeReportLoading && auditAllowed, modifier = Modifier.fillMaxWidth()) {
+                        Text(if (routeReportLoading) "Bericht wird geladen …" else "Bericht laden")
                     }
                 }
             }
@@ -189,12 +177,12 @@ fun AgentSwarmScreen(
                         else -> "${autopilotStatus.packs.count { it.ok }} von ${autopilotStatus.packs.size} externen Packs strukturell validiert; nicht automatisch installiert."
                     }
                     ReadinessRow("Externe Skill-Packs", externalPackSummary, ready = null)
-                    autopilotStatus?.packs.orEmpty().forEach { pack ->
+                    autopilotStatus?.packs.orEmpty().take(20).forEachIndexed { index, pack ->
                         Text(
-                            "${pack.name}: ${pack.reason ?: if (pack.ok) "bereit" else "nicht verfügbar"}" +
-                                if (pack.installed > 0) " · ${pack.installed} installiert" else "",
+                            "Pack ${index + 1} im Bericht: " +
+                                if (pack.ok) "strukturell geprüft" else "nicht bestätigt",
                             style = MaterialTheme.typography.labelSmall,
-                            color = if (pack.ok) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                     ReadinessRow(
@@ -213,7 +201,7 @@ fun AgentSwarmScreen(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    OutlinedButton(onClick = onStartAudit, modifier = Modifier.fillMaxWidth(), enabled = !auditBusy) {
+                    OutlinedButton(onClick = { confirmAudit = true }, modifier = Modifier.fillMaxWidth(), enabled = auditAllowed && !auditBusy) {
                         Text(if (auditBusy) "Prüfung wird gestartet …" else "Autopilot jetzt prüfen")
                     }
                     if (auditStatus.isNotBlank()) {
@@ -259,6 +247,15 @@ fun AgentSwarmScreen(
             Spacer(Modifier.height(8.dp))
         }
     }
+    if (confirmAudit && auditAllowed) AlertDialog(
+        onDismissRequest = { confirmAudit = false },
+        title = { Text("Werkzeuge in GitHub prüfen?") },
+        text = { Text("Startet den Autopilot-Workflow in $auditRepo. Das kann GitHub-Actions-Kontingent und Modellaufrufe verbrauchen. Das Ergebnis ist erst nach dem Lauf im Bericht verfügbar.") },
+        confirmButton = {
+            TextButton(onClick = { confirmAudit = false; onStartAudit() }, enabled = !auditBusy) { Text("Prüfung starten") }
+        },
+        dismissButton = { TextButton(onClick = { confirmAudit = false }) { Text("Abbrechen") } },
+    )
 }
 
 @Composable

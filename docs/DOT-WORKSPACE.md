@@ -54,3 +54,12 @@ cd android && ./gradlew testDebugUnitTest assembleDebug
 - Fremde Plugins, Anbieterzugänge, Shell-Rechte und kostenpflichtige Integrationen werden durch
   die Web-Automatik nicht installiert oder freigeschaltet. Eine Android-Werkzeugprüfung startet
   nur nach bewusster Bestätigung den bestehenden GitHub-Autopilot und kann Kontingent verbrauchen.
+
+### Werkzeug-Packs vorab prüfen
+
+`python3 scripts/werkzeug_packs.py --list` zeigt die lokalen Packs.
+`python3 scripts/werkzeug_packs.py --pack <pack-id> --target <workspace> --plan`
+zeigt die geplanten Änderungen und SHA-256-Fingerabdrücke ohne Schreibzugriff.
+Die Übernahme installiert keine Fremdsoftware und überschreibt vorhandene
+Skills nicht. Nicht reguläre Dateien (einschließlich Symlinks) und
+abweichende Bestandsdateien werden vor der Übernahme abgewiesen.
