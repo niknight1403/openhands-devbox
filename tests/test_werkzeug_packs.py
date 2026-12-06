@@ -29,6 +29,17 @@ class PackTests(unittest.TestCase):
             self.assertEqual(skipped["skipped"], [skill.name])
             self.assertEqual((installed / "SKILL.md").read_text(), "skill")
 
+    def test_selects_bounded_local_packs(self):
+        self.assertEqual(werkzeug_packs.select_packs("build an audit suite"), ("entwicklung", "qualitaet"))
+        self.assertEqual(
+            werkzeug_packs.select_packs("Android UI mit MCP verbinden"),
+            ("entwicklung", "qualitaet", "oberflaeche", "integrationen"),
+        )
+        self.assertIn("oberflaeche", werkzeug_packs.select_packs("", "frontend"))
+        self.assertEqual(werkzeug_packs.select_packs("", "swarm"), tuple(werkzeug_packs.PACKS))
+        with self.assertRaisesRegex(ValueError, "Unbekanntes Profil"):
+            werkzeug_packs.select_packs("https://fremde.example/tool", "../extern")
+
     def test_includes_atlas_in_the_bundled_development_pack(self):
         capability = "openhands-devbox-capability-atlas"
         with tempfile.TemporaryDirectory() as folder:

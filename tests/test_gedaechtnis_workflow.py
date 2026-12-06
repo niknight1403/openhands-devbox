@@ -42,6 +42,9 @@ class WorkflowVerdrahtungTest(unittest.TestCase):
         schritt = next(s for s in self.schritte if s.get("name") == "Skills-Pack in das Zielprojekt übernehmen")
         self.assertIn("werkzeug_packs.py", schritt["run"])
         self.assertIn("--skip-existing", schritt["run"])
+        self.assertIn("--auto --task-stdin", schritt["run"])
+        names = [entry.get("name") for entry in self.schritte]
+        self.assertLess(names.index("Aufgabe und Profil vorbereiten"), names.index(schritt["name"]))
 
     def test_gedaechtnis_wird_geladen_und_geschrieben(self):
         namen = [s.get("name", "") for s in self.schritte]
