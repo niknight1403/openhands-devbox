@@ -14,7 +14,36 @@
     <p class="eyebrow">OPENHANDS DEVBOX</p>
     <h1>Dot Entwicklungsbereich</h1>
     <p>Privater Computer und GitHub-Läufe. Keine Zugangsdaten an diese Seite eingeben.</p>
-    <nav aria-label="Arbeitsbereiche"><a href="#computer">Computer</a><a href="#workspace">Workspace</a><a href="#web">Web</a></nav>
+    <nav aria-label="Arbeitsbereiche"><a href="#atlas">Atlas</a><a href="#computer">Computer</a><a href="#workspace">Workspace</a><a href="#web">Web</a></nav>
+    <section id="atlas" class="atlas" aria-labelledby="atlas-title">
+      <header class="atlas-header">
+        <div>
+          <p class="eyebrow">DOT · KOMPETENZEN</p>
+          <h2 id="atlas-title">Fähigkeitsatlas</h2>
+        </div>
+        <button id="atlas-motion" type="button" class="quiet-button" aria-pressed="false" hidden>Animation pausieren</button>
+      </header>
+      <div class="atlas-scene">
+        <canvas id="atlas-map" aria-hidden="true"></canvas>
+      </div>
+      <p class="atlas-caption">Räumliche Karte deiner Workspace-Signale. Die Animation zeigt keine laufenden Agenten.</p>
+      <dl class="atlas-evidence" aria-label="Beobachtete Workspace-Signale">
+        <div><dt>Computer</dt><dd id="atlas-canvas-state">Nicht konfiguriert</dd></div>
+        <div><dt>GitHub-Läufe</dt><dd id="atlas-runs-state">Nicht geladen</dd></div>
+        <div><dt>Vorschau</dt><dd id="atlas-preview-state">Nicht konfiguriert</dd></div>
+      </dl>
+      <div class="atlas-controls">
+        <label for="atlas-auto"><input id="atlas-auto" type="checkbox" aria-describedby="atlas-scope"> Sichere Packs automatisch aktivieren</label>
+        <p id="atlas-scope">Schaltet geprüfte, eingebaute Ansichten in diesem Browser frei. Keine Downloads, Installationen oder zusätzlichen Rechte. Externe Packs bleiben gesperrt.</p>
+        <p id="atlas-status" role="status">Automatik aus.</p>
+      </div>
+      <ul id="atlas-packs" aria-label="Fähigkeitspakete"></ul>
+      <section id="atlas-lab" class="atlas-lab" aria-labelledby="atlas-lab-title" hidden>
+        <h3 id="atlas-lab-title">Variantenlabor (klassisch)</h3>
+        <p>Vergleicht beobachtete GitHub-Läufe lokal. Keine neuen Jobs und keine Quantenhardware.</p>
+        <dl id="atlas-lab-summary" class="atlas-evidence" aria-label="Auswertung der beobachteten Läufe"></dl>
+      </section>
+    </section>
     <section id="computer">
       <h2>Computer</h2>
       <p>Öffnet Agent Canvas in deinem eigenen Browser. GitHub und Canvas prüfen den Zugang. Port 8000 im Codespace privat lassen.</p>

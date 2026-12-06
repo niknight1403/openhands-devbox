@@ -5,7 +5,7 @@ from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 ROOT = Path(__file__).resolve().parents[1]
-ASSETS = ("index.html", "style.css", "workspace.mjs")
+ASSETS = ("index.html", "style.css", "workspace.mjs", "atlas-policy.mjs")
 
 
 def main():

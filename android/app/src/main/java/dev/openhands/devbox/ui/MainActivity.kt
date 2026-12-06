@@ -31,6 +31,7 @@ private fun DevboxApp(viewModel: ChatViewModel = viewModel()) {
     var screen by remember { mutableStateOf(AppScreen.Dashboard) }
     var settingsBack by remember { mutableStateOf(AppScreen.Dashboard) }
     var previewBack by remember { mutableStateOf(AppScreen.Dashboard) }
+    var swarmBack by remember { mutableStateOf(AppScreen.Dashboard) }
     var dotTab by remember { mutableStateOf(0) }
 
     when (screen) {
@@ -40,9 +41,10 @@ private fun DevboxApp(viewModel: ChatViewModel = viewModel()) {
             selectedProject = viewModel.settings.project,
             model = viewModel.settings.model,
             profile = viewModel.settings.profile,
-            onOpenDotWorkspace = { screen = AppScreen.DotWorkspace },
+            onOpenDotWorkspace = { dotTab = 0; screen = AppScreen.DotWorkspace },
+            onOpenAtlas = { dotTab = 3; screen = AppScreen.DotWorkspace },
             onOpenChat = { screen = AppScreen.Chat },
-            onOpenAgentSwarm = { screen = AppScreen.AgentSwarm },
+            onOpenAgentSwarm = { swarmBack = AppScreen.Dashboard; screen = AppScreen.AgentSwarm },
             onOpenProjects = { screen = AppScreen.Projects },
             onOpenSettings = { settingsBack = AppScreen.Dashboard; screen = AppScreen.Settings },
             onOpenLiveApp = { previewBack = AppScreen.Dashboard; screen = AppScreen.LiveApp },
@@ -58,6 +60,7 @@ private fun DevboxApp(viewModel: ChatViewModel = viewModel()) {
             onSettings = { settingsBack = AppScreen.DotWorkspace; screen = AppScreen.Settings },
             onChat = { screen = AppScreen.Chat },
             onPreview = { previewBack = AppScreen.DotWorkspace; screen = AppScreen.LiveApp },
+            onSwarm = { swarmBack = AppScreen.DotWorkspace; screen = AppScreen.AgentSwarm },
         )
         AppScreen.Settings -> SettingsScreen(
             settings = viewModel.settings,
@@ -90,7 +93,7 @@ private fun DevboxApp(viewModel: ChatViewModel = viewModel()) {
                 screen = AppScreen.Chat
             },
             onOpenChat = { screen = AppScreen.Chat },
-            onBack = { screen = AppScreen.Dashboard },
+            onBack = { screen = swarmBack },
         )
         AppScreen.Projects -> ProjectHubScreen(
             selectedProject = viewModel.settings.project,

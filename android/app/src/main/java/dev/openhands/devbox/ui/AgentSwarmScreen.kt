@@ -91,6 +91,11 @@ fun AgentSwarmScreen(
                 )
             }
 
+            DotOrbit(
+                headline = "Swarm Orbit",
+                liveLabel = if (busy) statusText.ifBlank { "Workflow aktiv" } else "Kein Auftrag aktiv",
+                legend = "Symbolische Rollen: Analyse, Umsetzung, Prüfung. Keine Agenten-Positionsdaten.",
+            )
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),

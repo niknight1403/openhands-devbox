@@ -10,7 +10,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / ".agents" / "skills"
 PACKS = {
-    "entwicklung": ("openhands-devbox-autonomous-development", "openhands-devbox-automated-refactoring"),
+    "entwicklung": (
+        "openhands-devbox-autonomous-development",
+        "openhands-devbox-automated-refactoring",
+        "openhands-devbox-capability-atlas",
+    ),
     "qualitaet": ("openhands-devbox-quality-engineering", "openhands-devbox-security"),
     "oberflaeche": ("openhands-devbox-frontend-ux",),
     "integrationen": ("openhands-devbox-integrations",),

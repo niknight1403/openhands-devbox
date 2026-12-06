@@ -29,6 +29,18 @@ class PackTests(unittest.TestCase):
             self.assertEqual(skipped["skipped"], [skill.name])
             self.assertEqual((installed / "SKILL.md").read_text(), "skill")
 
+    def test_includes_atlas_in_the_bundled_development_pack(self):
+        capability = "openhands-devbox-capability-atlas"
+        with tempfile.TemporaryDirectory() as folder:
+            target = Path(folder)
+            installed = werkzeug_packs.install("entwicklung", target, skip_existing=True)
+            self.assertIn(capability, installed["installed"])
+            document = target / ".agents" / "skills" / capability / "SKILL.md"
+            self.assertIn("# Fähigkeitsatlas", document.read_text(encoding="utf-8"))
+            again = werkzeug_packs.install("entwicklung", target, skip_existing=True)
+            self.assertIn(capability, again["skipped"])
+            self.assertEqual(again["installed"], [])
+
     def test_rejects_symlink_source(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
