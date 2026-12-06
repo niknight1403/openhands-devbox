@@ -20,7 +20,7 @@ Agentenschritte und zeigt ausschließlich Zustände, die GitHub tatsächlich mel
    `openhands-task.yml` im Steuer-Repository.
 2. Der Workflow legt den Branch `agent/app-<client_run>` im Zielprojekt an und startet die
    Rollen Architekt, Implementierer und Qualitätsprüfer.
-3. Die App fragt alle 15 Sekunden den Laufstatus ab und meldet jeden neuen Schritt im Chat.
+3. Die App verwendet die beim Start zurückgegebene GitHub-Lauf-ID. Chat und Live-Workflow zeigen Status und Jobschritte etwa alle 15 Sekunden. Ohne ID wird kein fremder Lauf anhand der Uhrzeit zugeordnet.
 4. Nach dem Lauf sucht die App den Draft-PR am Branch und zeigt ihn an.
 5. Mit aktivem Schalter **Autonom** markiert die App den PR als bereit, wartet auf
    `mergeable` und führt einen squash-Merge aus.
@@ -90,16 +90,26 @@ android/app/src/main/java/dev/openhands/devbox/
   ui/MainActivity.kt      Einstieg und Navigation
 ```
 
-## Dateien, Fotos und Videos mitschicken (ab 1.2.0)
+## Swarm-Deck, Projektanalyse und Anhänge
 
-Über **Datei** neben dem Eingabefeld lassen sich Fotos, Videos und Dokumente
-direkt vom Gerät wählen. Die App lädt jede Datei ins Zielprojekt
-(`docs/openhands/assets/`, Zweig `main`) und übergibt die Rohadressen im
-Workflow-Feld `assets`. Der Lauf lädt sie herunter, legt sie im Draft-PR ab und
-nennt dem Agenten Pfad, Typ und Größe.
+**Swarm** ist der Einstieg. Gehe zu **Dot-Chat → Projekt laden**. Die App lädt
+GitHub-Metadaten und Root-Dateinamen; sie liest keine Dateiinhalte und startet bei
+der Analyse keinen Workflow. Verbesserungsvorschläge, Entwicklungsschritte und
+Projektideen sind Entwürfe. Wähle **In Entwurf übernehmen**, bearbeite den Text
+und sende ihn bewusst. Nur freigegebene Ziel-Repositories können Entwicklung
+starten. Der Reiter **Workflow** zeigt die Jobs und Schritte des exakt zugeordneten
+Laufs und öffnet GitHub-Logs und Artefakte. Die App steuert nicht den laufenden
+Agenten interaktiv; neue Chat-Aufträge werden separat übermittelt.
 
-Grenzen der App: bis zu fünf Dateien je Auftrag, 20 MB je Datei, Upload über die
-GitHub-Inhalts-API mit dem gespeicherten Token. Namen werden bereinigt
-(`Mein Foto.jpg` → `20261109-034500-Mein-Foto.jpg`), abgelehnte Dateien nennen
-den Grund im Chat. Die Chips über dem Eingabefeld zeigen Angehängtes und lassen
-sich antippen, um es wieder zu entfernen.
+Über **Datei** wählst du Fotos, Videos und unterstützte Dokumente. Die Auswahl
+bleibt lokal, bis du dem öffentlichen Upload ins angezeigte Repository zustimmst.
+Die Dateien werden auf einem separaten `dot-attachments-…`-Zweig bereitgestellt,
+nicht auf `main`. Der bestehende GitHub-Runner erhält commit-genaue Rohadressen.
+Aufträge mit Anhängen bleiben beim Draft-PR; kein automatischer Merge oder
+Folgelauf. Der Ablagezweig bleibt in GitHub sichtbar, auch wenn ein Upload nur
+teilweise gelingt. Keine vertraulichen Dateien auswählen. Private Repos
+unterstützen mit diesem Transport keinen Datei-Upload.
+
+Höchstens fünf Dateien, 20 MB je Datei und 40 MB insgesamt. Verdächtige Typen
+und typische Secret-Dateinamen werden vor dem Lesen blockiert. Das ist keine
+Prüfung der Dateiinhalte. Abbrechen im Bestätigungsdialog lädt nichts hoch.

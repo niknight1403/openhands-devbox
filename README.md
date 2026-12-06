@@ -36,8 +36,7 @@ In der App in den Einstellungen einen Fine-grained Token (Actions, Contents, Pul
 
 Der Autonom-Modus ist eine bewusste Entscheidung: Ohne ihn bleibt jeder Lauf als Draft-PR zur Prüfung liegen. Erst der Schalter **Autonom** mergebarer PRs macht aus dem Chat einen durchlaufenden Auftrag; mit **Folgedurchläufen** prüft ein weiterer Lauf das Ergebnis und schließt Lücken.
 
-In der App hängen **Datei, Fotos und Videos** direkt am Auftrag: die App lädt sie ins
-Zielprojekt hoch und gibt die Adressen mit.
+In der App hängen **Dateien, Fotos und Videos** direkt am Auftrag: erst nach Bestätigung werden sie auf einem separaten öffentlichen Ablagezweig bereitgestellt, nicht auf `main`. Private Repos werden für diesen Upload nicht verwendet.
 
 ## Projektgedächtnis, Dateien und freie Werkzeuge
 
@@ -156,3 +155,9 @@ GitHub-Actions-Kontingente, Modellverfügbarkeit und Preise hängen von GitHub u
 - [OpenHands Skills und Plugins](https://docs.openhands.dev/enterprise/skills-and-plugins)
 - [OpenHands Agentenprofile](https://docs.openhands.dev/openhands/usage/agent-canvas/agent-profiles)
 - [OpenHands Container-Fehlerbehebung und Skills-Mounts](https://docs.openhands.dev/openhands/usage/troubleshooting/troubleshooting)
+
+## Dot Entwicklungsbereich
+
+**Computer**, **Workspace** und **Web** verbinden in der Android-App privaten Agent Canvas,
+echte GitHub-Läufe und die konfigurierte Vorschau. Die separate Web-Ausgabe lässt sich
+kostenlos lokal bauen. Einrichtung und Grenzen: [Dot Entwicklungsbereich](docs/DOT-WORKSPACE.md).

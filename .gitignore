@@ -10,3 +10,7 @@ openhands-*.log
 route-report.json
 .env-route-report.json
 llm-route-status.json
+
+# Built Dot web distribution
+/dist/dot-workspace/
+/dist/dot-workspace-web.zip

@@ -15,6 +15,12 @@ class AutonomyEngine(private val api: GitHubApi) {
 
     sealed class Event {
         data class Info(val text: String) : Event()
+        data class Workflow(
+            val id: Long,
+            val status: String,
+            val conclusion: String?,
+            val jobs: List<Job>?,
+        ) : Event()
         data class StepUpdate(val step: String, val state: String, val runUrl: String?) : Event()
         data class PullFound(val number: Int, val url: String, val changedFiles: Int?) : Event()
         data class Merged(val text: String) : Event()
@@ -69,40 +75,48 @@ class AutonomyEngine(private val api: GitHubApi) {
             }
         }
 
-        val dispatchedAt = System.currentTimeMillis()
-        try {
-            api.dispatch(settings.controlRepoFullName, settings.workflowFile, "main", inputs)
+        val runId = try {
+            api.dispatchTracked(settings.controlRepoFullName, settings.workflowFile, "main", inputs)
         } catch (error: GitHubApi.ApiException) {
             emit(Event.Failure("Start fehlgeschlagen: ${error.message}"))
             return
         }
 
-        emit(Event.Info("Workflow gestartet. Ich warte auf den Lauf."))
-
-        val run = awaitRun(settings, dispatchedAt) ?: run {
-            emit(Event.Failure("Kein Lauf gefunden. Prüfen Sie, ob der Workflow workflow_dispatch erlaubt und die Eingaben akzeptiert."))
+        if (runId == null || runId <= 0) {
+            emit(Event.Failure("GitHub hat keine eindeutige Lauf-ID zurückgegeben. Der Auftrag könnte gestartet sein. Prüfe GitHub; nicht erneut senden."))
             return
         }
-
-        emit(Event.Info("Lauf ${run.id} läuft. Branch: $branch. Die Agentenphasen dauern typischerweise 20 bis 60 Minuten."))
-
-        val lastStep = AtomicInteger(-1)
+        val runUrl = WorkspaceLinks.run(settings.controlRepoFullName, runId)
+        emit(Event.Workflow(runId, "Übermittelt; warte auf GitHub-Status", null, null))
+        emit(Event.Info("GitHub-Lauf $runId zugeordnet. Branch: $branch."))
+        val lastStep = AtomicInteger(0)
         var tick = 0
         var conclusion: String? = null
-        var runUrl: String? = run.htmlUrl
 
         while (tick < maxTicks) {
             delay(pollMillis)
             tick++
             val current = try {
-                api.run(settings.controlRepoFullName, run.id)
+                api.run(settings.controlRepoFullName, runId)
             } catch (error: GitHubApi.ApiException) {
-                emit(Event.Failure("Statusabfrage fehlgeschlagen: ${error.message}", runUrl))
+                if (error.code == 404 && tick < 4) continue
+                emit(Event.Failure("Statusabfrage fehlgeschlagen (HTTP ${error.code}).", runUrl))
                 return
             }
-            runUrl = current.htmlUrl ?: runUrl
+            if (current.id != runId) {
+                emit(Event.Failure("GitHub meldet eine abweichende Lauf-ID. Die App verfolgt diesen Lauf nicht weiter.", runUrl))
+                return
+            }
+            val jobs = try {
+                api.runJobs(settings.controlRepoFullName, runId)
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                null
+            }
+            emit(Event.Workflow(runId, current.status ?: "unbekannt", current.conclusion, jobs))
             if (current.status != "completed") {
-                reportStep(settings, run.id, lastStep, runUrl, emit)
+                if (jobs != null) reportStep(jobs, lastStep, runUrl, emit)
                 continue
             }
             conclusion = current.conclusion
@@ -169,17 +183,6 @@ class AutonomyEngine(private val api: GitHubApi) {
         emit(Event.Merged("PR ${pull.number}: $result"))
     }
 
-    private suspend fun awaitRun(settings: Settings, dispatchedAt: Long): WorkflowRun? {
-        repeat(6) {
-            delay(10_000)
-            val run = runCatching {
-                api.findRunAfter(settings.controlRepoFullName, settings.workflowFile, dispatchedAt)
-            }.getOrNull()
-            if (run != null) return run
-        }
-        return null
-    }
-
     private suspend fun awaitPull(targetRepo: String, branch: String): PullRequest? {
         repeat(8) {
             val pull = runCatching { api.findPullRequest(targetRepo, branch) }.getOrNull()
@@ -199,20 +202,18 @@ class AutonomyEngine(private val api: GitHubApi) {
     }
 
     private suspend fun reportStep(
-        settings: Settings,
-        runId: Long,
+        jobs: List<Job>,
         lastIndex: AtomicInteger,
         runUrl: String?,
         emit: suspend (Event) -> Unit,
     ) {
-        val jobs = runCatching { api.runJobs(settings.controlRepoFullName, runId) }.getOrNull() ?: return
-        val step = jobs.asSequence()
-            .flatMap { it.steps.asSequence() }
-            .lastOrNull { it.status == "in_progress" }
-            ?: jobs.asSequence().flatMap { it.steps.asSequence() }.lastOrNull { it.conclusion == "success" }
-            ?: return
-        if (step.number == lastIndex.get()) return
-        lastIndex.set(step.number)
-        emit(Event.StepUpdate(step.name, step.conclusion ?: step.status ?: "läuft", runUrl))
+        val activeJob = jobs.firstOrNull { job -> job.steps.any { it.status == "in_progress" } }
+        val job = activeJob ?: jobs.lastOrNull { candidate -> candidate.steps.any { it.conclusion == "success" } } ?: return
+        val step = job.steps.lastOrNull { it.status == "in_progress" }
+            ?: job.steps.lastOrNull { it.conclusion == "success" } ?: return
+        val state = step.conclusion ?: step.status ?: "unbekannt"
+        val key = listOf(job.id, step.number, state).hashCode()
+        if (key == lastIndex.getAndSet(key)) return
+        emit(Event.StepUpdate(step.name.take(140), state, runUrl))
     }
 }

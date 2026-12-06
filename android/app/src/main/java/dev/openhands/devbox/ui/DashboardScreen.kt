@@ -38,6 +38,8 @@ fun DashboardScreen(
     onOpenProjects: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenLiveApp: () -> Unit,
+    onOpenDotWorkspace: () -> Unit,
+    onOpenAtlas: () -> Unit,
 ) {
     val routeDescription = if (model.isBlank()) {
         "Automatische kostenlose Routensuche vor jedem Agentenlauf"
@@ -66,6 +68,14 @@ fun DashboardScreen(
                 Text("Deine Entwicklungszentrale", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                 Text("Agenten, Projekte und Modellrouten an einem Ort.", color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
+            DotOrbit(
+                headline = "Dot · Mission Orbit",
+                liveLabel = if (busy) "Workflow aktiv" else "Kein Auftrag aktiv",
+                legend = "Symbolische 3D-Ansicht · Projekt, Agenten und Werkzeuge.",
+            )
+            ModuleCard("HIGHLIGHT · FÄHIGKEITSATLAS",
+                "Geprüfte Skill-Packs, bestätigte Werkzeugrouten und echte Entwicklungswerkzeuge.",
+                "ATLAS ÖFFNEN", onOpenAtlas)
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                 StatusTile("AGENT", if (busy) "AKTIV" else "BEREIT", if (busy) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary, Modifier.weight(1f))
                 StatusTile("PROFIL", profile.uppercase(), MaterialTheme.colorScheme.secondary, Modifier.weight(1f))
@@ -83,6 +93,7 @@ fun DashboardScreen(
                 }
             }
             Text("KERNMODULE", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Bold)
+            ModuleCard("DOT ENTWICKLUNGSBEREICH", "Privater Computer, GitHub-Läufe und Web-Vorschau.", "WORKSPACE ÖFFNEN", onOpenDotWorkspace)
             ModuleCard("01  SUPERAGENT CHAT", "Aufträge starten, Rollen wählen und GitHub-Läufe verfolgen.", "AUFTRAG ÖFFNEN", onOpenChat)
             ModuleCard("02  AGENTEN-SWARM & KOMPETENZEN", "Agentenphasen, Werkzeugrouten und geprüfte Fähigkeiten überwachen.", "SWARM ÖFFNEN", onOpenAgentSwarm)
             ModuleCard("03  PROJEKTZENTRALE", "Aktives Projekt: ${selectedProject.ifBlank { "Keines ausgewählt" }}. Projektkontext und Live-App.", "PROJEKTE ÖFFNEN", onOpenProjects)

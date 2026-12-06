@@ -32,6 +32,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import dev.openhands.devbox.data.Projects
 import dev.openhands.devbox.data.Settings
+import dev.openhands.devbox.data.WorkspaceLinks
 
 private val profileOptions = listOf("superagent", "implementer", "frontend", "security", "quality")
 
@@ -53,6 +54,8 @@ fun SettingsScreen(
     var profile by remember(settings.profile) { mutableStateOf(settings.profile) }
     var model by remember(settings.model) { mutableStateOf(settings.model) }
     var livePreviewUrl by remember(settings.livePreviewUrl) { mutableStateOf(settings.livePreviewUrl) }
+    var dotCanvasUrl by remember(settings.dotCanvasUrl) { mutableStateOf(settings.dotCanvasUrl) }
+    val validCanvas = dotCanvasUrl.isBlank() || WorkspaceLinks.canvas(dotCanvasUrl) != null
     var autoMerge by remember(settings.autoMerge) { mutableStateOf(settings.autoMerge) }
     var autoIterate by remember(settings.autoIterate) { mutableStateOf(settings.autoIterate) }
     var maxIterations by remember(settings.maxIterations) { mutableStateOf(settings.maxIterations) }
@@ -88,6 +91,7 @@ fun SettingsScreen(
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 OutlinedButton(
+                    enabled = validCanvas,
                     onClick = {
                         onSave(
                             settings.copy(
@@ -100,6 +104,7 @@ fun SettingsScreen(
                                 profile = profile,
                                 model = model.trim(),
                                 livePreviewUrl = livePreviewUrl.trim(),
+                                dotCanvasUrl = WorkspaceLinks.canvas(dotCanvasUrl).orEmpty(),
                                 autoMerge = autoMerge,
                                 autoIterate = autoIterate,
                                 maxIterations = maxIterations,
@@ -195,6 +200,15 @@ fun SettingsScreen(
             )
 
             Spacer(Modifier.height(4.dp))
+            OutlinedTextField(
+                value = dotCanvasUrl,
+                onValueChange = { dotCanvasUrl = it },
+                label = { Text("Privater Codespace-Computer (optional)") },
+                supportingText = { Text("Nur die HTTPS-Portadresse von GitHub Codespaces für Port 8000, ohne Schlüssel oder Parameter.") },
+                isError = !validCanvas,
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
             Text("Autonomie", style = MaterialTheme.typography.titleMedium)
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -231,6 +245,7 @@ fun SettingsScreen(
 
             Spacer(Modifier.height(8.dp))
             Button(
+                enabled = validCanvas,
                 onClick = {
                     onSave(
                         settings.copy(
@@ -243,6 +258,7 @@ fun SettingsScreen(
                             profile = profile,
                             model = model.trim(),
                             livePreviewUrl = livePreviewUrl.trim(),
+                            dotCanvasUrl = WorkspaceLinks.canvas(dotCanvasUrl).orEmpty(),
                             autoMerge = autoMerge,
                             autoIterate = autoIterate,
                             maxIterations = maxIterations,

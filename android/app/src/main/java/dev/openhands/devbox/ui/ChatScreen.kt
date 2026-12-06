@@ -5,8 +5,13 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -21,8 +26,13 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -39,6 +49,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -46,9 +57,13 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.openhands.devbox.data.RepositorySuggestion
 
 private val profiles = listOf("superagent", "implementer", "frontend", "security", "quality")
+
+private data class PublicAttachmentDraft(val task: String, val names: List<String>)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -71,8 +86,30 @@ fun ChatScreen(
     onOpenLiveApp: () -> Unit,
     onOpenDashboard: () -> Unit,
     onMerge: (Int) -> Unit,
+    projectRepo: String = "",
+    analysisStatus: String = "",
+    suggestions: List<RepositorySuggestion> = emptyList(),
+    onAnalyzeProject: () -> Unit = {},
+    onOpenWorkflow: () -> Unit = {},
+    onSendWithPublicAttachments: ((String) -> Unit)? = null,
+    canDevelop: Boolean = true,
 ) {
-    var draft by remember { mutableStateOf("") }
+    var draft by rememberSaveable(projectRepo) { mutableStateOf("") }
+    var menuOpen by remember { mutableStateOf(false) }
+    var showSuggestions by rememberSaveable(projectRepo) { mutableStateOf(false) }
+    var pendingPublicDraft by remember(projectRepo) { mutableStateOf<PublicAttachmentDraft?>(null) }
+    val canSend = canDevelop && draft.isNotBlank() && (attachments.isEmpty() ||
+        (projectRepo.isNotBlank() && onSendWithPublicAttachments != null))
+
+    fun submitDraft() {
+        if (busy || !canSend) return
+        if (attachments.isNotEmpty()) {
+            pendingPublicDraft = PublicAttachmentDraft(draft, attachments.toList())
+            return
+        }
+        onSend(draft)
+        draft = ""
+    }
     // Dateien, Fotos und Videos direkt vom Gerät; die App laedt sie danach
     // ins Zielprojekt und gibt die Adressen an den Lauf weiter.
     val dateiAuswahl = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
@@ -81,8 +118,11 @@ fun ChatScreen(
     val listState = rememberLazyListState()
     val uriHandler = LocalUriHandler.current
 
-    LaunchedEffect(messages.size) {
-        if (messages.isNotEmpty()) listState.animateScrollToItem(messages.size - 1)
+    LaunchedEffect(projectRepo, suggestions.isNotEmpty()) {
+        if (suggestions.isNotEmpty()) showSuggestions = true
+    }
+    LaunchedEffect(messages.size, showSuggestions) {
+        if (!showSuggestions && messages.isNotEmpty()) listState.animateScrollToItem(messages.size - 1)
     }
 
     Scaffold(
@@ -90,22 +130,43 @@ fun ChatScreen(
             TopAppBar(
                 title = {
                     Column {
-                        Text("OpenHands Devbox", fontWeight = FontWeight.SemiBold)
+                        Text(
+                            "Dot Entwicklungs-Chat",
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            fontWeight = FontWeight.SemiBold,
+                        )
                         Text(
                             text = statusText,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 },
                 actions = {
-                    TextButton(onClick = onOpenDashboard) { Text("Zentrale") }
-                    TextButton(onClick = onOpenProjects) { Text("Projekte") }
-                    TextButton(onClick = onOpenLiveApp) { Text("Live App") }
-                    if (runUrl != null) {
-                        TextButton(onClick = { runUrl.let { uriHandler.openUri(it) } }) { Text("Lauf") }
+                    Box {
+                        TextButton(onClick = { menuOpen = true }) { Text("Menü") }
+                        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                            DropdownMenuItem(text = { Text("Zentrale") }, onClick = {
+                                menuOpen = false
+                                onOpenDashboard()
+                            })
+                            DropdownMenuItem(text = { Text("Live-App") }, onClick = {
+                                menuOpen = false
+                                onOpenLiveApp()
+                            })
+                            if (runUrl != null) DropdownMenuItem(text = { Text("GitHub-Lauf öffnen") }, onClick = {
+                                menuOpen = false
+                                uriHandler.openUri(runUrl)
+                            })
+                            DropdownMenuItem(text = { Text("Einstellungen") }, onClick = {
+                                menuOpen = false
+                                onOpenSettings()
+                            })
+                        }
                     }
-                    TextButton(onClick = onOpenSettings) { Text("Einstellungen") }
                 },
             )
         },
@@ -138,7 +199,7 @@ fun ChatScreen(
                 if (attachments.isNotEmpty()) {
                     Spacer(Modifier.height(4.dp))
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -146,7 +207,15 @@ fun ChatScreen(
                             FilterChip(
                                 selected = true,
                                 onClick = { onRemoveAttachment(name) },
-                                label = { Text("$name ×", style = MaterialTheme.typography.labelSmall) },
+                                label = {
+                                    Text(
+                                        "$name ×",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.widthIn(max = 180.dp),
+                                    )
+                                },
                                 enabled = !busy,
                             )
                         }
@@ -167,27 +236,73 @@ fun ChatScreen(
                             .heightIn(min = 56.dp, max = 160.dp),
                         placeholder = { Text("Was soll gebaut oder repariert werden?") },
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                        keyboardActions = KeyboardActions(onSend = { submitDraft() }),
                         maxLines = 5,
                     )
                     Spacer(Modifier.size(8.dp))
                     if (busy) {
                         OutlinedButton(onClick = onStop) { Text("Stop") }
                     } else {
-                        Button(
-                            onClick = {
-                                if (draft.isNotBlank()) {
-                                    onSend(draft)
-                                    draft = ""
-                                }
-                            },
-                        ) { Text("Senden") }
+                        Button(onClick = ::submitDraft, enabled = canSend) { Text("Senden") }
                     }
                 }
             }
         },
     ) { padding ->
         Column(modifier = Modifier.padding(padding).fillMaxWidth()) {
-            LazyColumn(
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+                Text(
+                    text = if (projectRepo.isBlank()) "Kein Projekt geladen" else projectRepo,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                if (!canDevelop) Text("Nur Analyse: Entwicklung ist für dieses Repository nicht freigegeben.",
+                    style = MaterialTheme.typography.bodySmall)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        onClick = onOpenProjects, enabled = !busy, modifier = Modifier.weight(1f),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 7.dp),
+                    ) { Text("Projekt laden") }
+                    OutlinedButton(
+                        onClick = onOpenWorkflow, modifier = Modifier.weight(1f),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 7.dp),
+                    ) { Text("Live-Workflow") }
+                }
+                TextButton(onClick = { showSuggestions = !showSuggestions }) {
+                    Text(when {
+                        showSuggestions -> "Vorschläge ausblenden"
+                        suggestions.isNotEmpty() -> "Projektvorschläge ansehen (${suggestions.size})"
+                        else -> "Projektvorschläge ansehen"
+                    })
+                }
+            }
+            HorizontalDivider()
+            if (showSuggestions) {
+                val analysisScroll = rememberScrollState()
+                Column(
+                    Modifier.fillMaxWidth().weight(1f).verticalScroll(analysisScroll)
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                ) {
+                    RepositoryAnalysisCard(
+                        projectLoaded = projectRepo.isNotBlank(),
+                        status = analysisStatus,
+                        suggestions = suggestions,
+                        busy = busy,
+                        onAnalyze = onAnalyzeProject,
+                        onUseDraft = { text ->
+                            if (!busy && text.isNotBlank()) {
+                                draft = if (draft.isBlank()) text else draft.trimEnd() + "\n\n" + text
+                                showSuggestions = false
+                            }
+                        },
+                    )
+                }
+            } else LazyColumn(
                 state = listState,
                 modifier = Modifier.fillMaxWidth().weight(1f),
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(12.dp),
@@ -201,6 +316,7 @@ fun ChatScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
                     .padding(horizontal = 12.dp, vertical = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
@@ -211,6 +327,88 @@ fun ChatScreen(
                         label = { Text(entry, style = MaterialTheme.typography.labelSmall) },
                         enabled = !busy,
                     )
+                }
+            }
+        }
+    }
+
+    val pending = pendingPublicDraft
+    if (pending != null) {
+        val unchanged = !busy && pending.names == attachments && pending.task == draft
+        AlertDialog(
+            onDismissRequest = { pendingPublicDraft = null },
+            title = { Text("Dateien öffentlich senden?") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Ziel: $projectRepo", fontWeight = FontWeight.SemiBold)
+                    Text(
+                        "Beim Senden werden ${pending.names.size} Dateien auf einem separaten, " +
+                            "öffentlichen GitHub-Branch in diesem Projekt gespeichert. Der bestehende main-Branch bleibt unverändert.",
+                    )
+                    Text("Keine vertraulichen Dateien, Zugangsdaten oder privaten Inhalte hochladen.")
+                    if (!unchanged) Text("Der Entwurf oder die Anhänge haben sich geändert. Bitte erneut prüfen.",
+                        color = MaterialTheme.colorScheme.error)
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = unchanged && onSendWithPublicAttachments != null,
+                    onClick = {
+                        if (unchanged) onSendWithPublicAttachments?.invoke(pending.task)
+                        pendingPublicDraft = null
+                        // Keep the text until the asynchronous upload/dispatch has a result.
+                    },
+                ) { Text("Öffentlich senden") }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingPublicDraft = null }) { Text("Abbrechen") }
+            },
+        )
+    }
+}
+
+@Composable
+private fun RepositoryAnalysisCard(
+    projectLoaded: Boolean,
+    status: String,
+    suggestions: List<RepositorySuggestion>,
+    busy: Boolean,
+    onAnalyze: () -> Unit,
+    onUseDraft: (String) -> Unit,
+) {
+    Card(Modifier.fillMaxWidth()) {
+        Column(
+            Modifier.fillMaxWidth().padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text("Repository-Analyse", style = MaterialTheme.typography.titleMedium)
+            Text(
+                if (projectLoaded) status.ifBlank { "Noch keine Analyse für dieses Projekt." }
+                else "Lade zuerst ein Repository.",
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            Text(
+                "Die Analyse liest das Projekt. Ein Vorschlag füllt nur deinen Entwurf; nichts wird automatisch gesendet.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            OutlinedButton(
+                onClick = onAnalyze,
+                enabled = projectLoaded && !busy,
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text("Repository analysieren") }
+            if (projectLoaded) suggestions.groupBy { it.category }.forEach { (category, entries) ->
+                HorizontalDivider()
+                Text(category, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                entries.forEach { suggestion ->
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(suggestion.title, style = MaterialTheme.typography.titleSmall)
+                        Text(suggestion.detail, style = MaterialTheme.typography.bodySmall)
+                        TextButton(
+                            onClick = { onUseDraft(suggestion.draft) },
+                            enabled = !busy && suggestion.draft.isNotBlank(),
+                        ) { Text("In Entwurf übernehmen") }
+                    }
                 }
             }
         }

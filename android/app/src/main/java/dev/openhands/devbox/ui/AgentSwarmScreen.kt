@@ -64,12 +64,12 @@ fun AgentSwarmScreen(
             TopAppBar(
                 title = {
                     Column {
-                        Text("Agenten-Swarm", fontWeight = FontWeight.SemiBold)
+                        Text("Swarm-Deck", fontWeight = FontWeight.SemiBold)
                         Text("SUPERAGENT  /  KOMPETENZ-WÄCHTER", style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 },
-                navigationIcon = { TextButton(onClick = onBack) { Text("Zurück") } },
+                navigationIcon = { TextButton(onClick = onBack) { Text("Zentrale") } },
                 actions = { TextButton(onClick = onRefresh) { Text("Aktualisieren") } },
             )
         },
@@ -91,6 +91,11 @@ fun AgentSwarmScreen(
                 )
             }
 
+            DotOrbit(
+                headline = "Swarm Orbit",
+                liveLabel = if (busy) statusText.ifBlank { "Workflow aktiv" } else "Kein Auftrag aktiv",
+                legend = "Symbolische Rollen: Analyse, Umsetzung, Prüfung. Keine Agenten-Positionsdaten.",
+            )
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
@@ -156,8 +161,9 @@ fun AgentSwarmScreen(
                         else -> false
                     }
                     ReadinessRow("LLM-Tool-Calling", toolCallState, toolCallReady)
-                    if (autopilotStatus?.warnings.orEmpty().isNotEmpty()) {
-                        Text("Hinweise: ${autopilotStatus.warnings.take(3).joinToString(" · ")}",
+                    val warnings = autopilotStatus?.warnings.orEmpty()
+                    if (warnings.isNotEmpty()) {
+                        Text("Hinweise: ${warnings.take(3).joinToString(" · ")}",
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                     }
                 }
