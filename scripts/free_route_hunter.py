@@ -9,7 +9,7 @@ und schreibt erst eine bestätigte Tool-Route in die Umgebung.
 Eigenschaften
 -------------
 * Nur freie bzw. freie Kontingent-Routen. Der bezahlte OpenAI-Anbieter wird nur
-  genutzt, wenn er ausdrücklich erzwungen oder per Schalter erlaubt wird.
+  genutzt, wenn bezahlte Routen per Schalter ausdrücklich erlaubt sind.
 * OpenRouter-Kandidaten werden dynamisch aus ``/models`` gelesen: nur Modelle,
   deren Prompt- und Completion-Preis 0 ist, mit ausreichendem Kontextfenster.
 * Zugangsdaten werden niemals ausgegeben, geloggt oder in den Report
@@ -526,11 +526,37 @@ def build_candidates(
 ) -> list[ModelInfo]:
     """Baut die geordnete Kandidatenliste aus Wunschmodell und vorhandenen Schlüsseln."""
     exclude = excluded_labels(env)
+    openrouter_catalog: dict[str, ModelInfo] | None = None
+
+    def current_openrouter() -> dict[str, ModelInfo]:
+        """One current zero-price catalog at most; no stale hint can replace it."""
+        nonlocal openrouter_catalog
+        if openrouter_catalog is None:
+            provider = PROVIDER_BY_NAME["openrouter"]
+            models = discover(timeout, env) if provider_credential(provider, env) else []
+            openrouter_catalog = {info.model: info for info in models if info.provider == provider.name}
+        return openrouter_catalog
+
+    def usable_candidate(info: ModelInfo) -> bool:
+        provider = PROVIDER_BY_NAME[info.provider]
+        return bool(
+            info.model and info.label not in exclude and info.model not in exclude
+            and (include_paid or not provider.paid) and usable(info, env)
+        )
+
     forced = forced_candidates(env.get("MODEL_INPUT") or env.get("HUNTER_MODEL") or "")
     forced = [info for info in forced if info.label not in exclude and info.model not in exclude]
     if forced:
-        # Ausdrücklicher Wunsch schlägt die Jagd: nur diese Route wird geprüft.
-        return forced
+        # A requested model restricts the hunt; it cannot bypass free-only policy.
+        info = forced[0]
+        if not usable_candidate(info):
+            return []
+        if info.provider == "openrouter" and not include_paid:
+            proven = current_openrouter().get(info.model)
+            return [proven] if proven is not None else []
+        if not include_paid and info.model not in configured_models(PROVIDER_BY_NAME[info.provider], env):
+            return []
+        return [info]
 
     prefer = tuple(name.strip() for name in env.get("HUNTER_PREFER", "").split(",") if name.strip())
     candidates: list[ModelInfo] = []
@@ -540,29 +566,35 @@ def build_candidates(
         if provider.needs_key and not provider_credential(provider, env):
             continue
         if provider.discover:
-            models = discover(timeout, env)
+            models = list(current_openrouter().values())
         else:
             models = [ModelInfo(provider=provider.name, model=model) for model in configured_models(provider, env)]
-        candidates.extend(rank_candidates(models, prefer)[:max_per_provider])
+        candidates.extend(info for info in models if usable_candidate(info))
 
-    ordered = rank_candidates(candidates, prefer)
-    hints = [
-        info
-        for info in load_status_hints(env)
-        if info.label not in exclude and info.model not in exclude and usable(info, env)
-    ]
-    hint_keys = {(info.provider, info.model) for info in hints}
-    filtered = [
-        info
-        for info in ordered
-        if (info.provider, info.model) not in hint_keys and info.label not in exclude and info.model not in exclude
-    ]
-    if hints:
-        print(f"Autopilot-Hinweise übernommen: {', '.join(info.label for info in hints)}")
-    # Hinweise bringen erprobte Modelle in die Jagd, dürfen die Eignung aber nicht
-    # überstimmen: sonst rutscht eine schlüsselfreie, streng limitierte Route vor
-    # einen echten Anbieter und der Agentenlauf scheitert am Kontingent.
-    return rank_candidates(hints + filtered, prefer)
+    hints: list[ModelInfo] = []
+    for hint in load_status_hints(env):
+        if not usable_candidate(hint):
+            continue
+        if hint.provider == "openrouter":
+            metadata = current_openrouter().get(hint.model)
+            if metadata is None:
+                continue
+            hint = ModelInfo(hint.provider, hint.model, metadata.context_length, supports_tools=True)
+        elif hint.model not in configured_models(PROVIDER_BY_NAME[hint.provider], env):
+            continue
+        hints.append(hint)
+
+    # Live capability hints may improve ordering but never widen the current
+    # configured/catalogued inventory or exceed the per-provider probe cap.
+    ranked = rank_candidates(hints + candidates, prefer)
+    counts: dict[str, int] = {}
+    selected = []
+    for info in ranked:
+        count = counts.get(info.provider, 0)
+        if count < max_per_provider:
+            selected.append(info)
+            counts[info.provider] = count + 1
+    return selected
 
 
 def hunt(
@@ -639,7 +671,7 @@ def excluded_labels(env: dict[str, str]) -> set[str]:
 
 
 def load_status_hints(env: dict[str, str]) -> list[ModelInfo]:
-    """Vom Autopilot bestätigte Routen aus dessen Status-JSON, Werkzeugrouten zuerst."""
+    """Liest nur strukturierte, positive Chat- und Werkzeugnachweise als Hinweise."""
     path = env.get("HUNTER_STATUS_FILE", "").strip()
     if not path or not os.path.isfile(path):
         return []
@@ -651,9 +683,9 @@ def load_status_hints(env: dict[str, str]) -> list[ModelInfo]:
     entries = payload.get("routes") if isinstance(payload, dict) else None
     if not isinstance(entries, list):
         return []
-    ranked: list[tuple[int, ModelInfo]] = []
+    hints: list[ModelInfo] = []
     for entry in entries:
-        if not isinstance(entry, dict) or not entry.get("chat_ok"):
+        if not isinstance(entry, dict) or entry.get("chat_ok") is not True or entry.get("tools_ok") is not True:
             continue
         provider = entry.get("provider")
         model = entry.get("model")
@@ -661,14 +693,8 @@ def load_status_hints(env: dict[str, str]) -> list[ModelInfo]:
             continue
         if provider not in PROVIDER_BY_NAME:
             continue
-        ranked.append(
-            (
-                0 if entry.get("tools_ok") else 1,
-                ModelInfo(provider=provider, model=model, supports_tools=bool(entry.get("tools_ok"))),
-            )
-        )
-    ranked.sort(key=lambda item: item[0])
-    return [info for _, info in ranked]
+        hints.append(ModelInfo(provider=provider, model=model, supports_tools=True))
+    return hints
 
 
 def usable(info: ModelInfo, env: dict[str, str]) -> bool:

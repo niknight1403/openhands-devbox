@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import shutil
+import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -19,6 +21,26 @@ PACKS = {
     "oberflaeche": ("openhands-devbox-frontend-ux",),
     "integrationen": ("openhands-devbox-integrations",),
 }
+
+
+def select_packs(task: str, profile: str = "superagent") -> tuple[str, ...]:
+    """Choose only built-in skill packs; task text never installs remote software."""
+    if profile not in {"superagent", "swarm", "frontend", "implementer", "security", "quality"}:
+        raise ValueError("Unbekanntes Profil")
+    if profile == "swarm":
+        return tuple(PACKS)
+    words = set(re.findall(r"[^\W_]+", task.casefold()))
+    selected = {"entwicklung", "qualitaet"}
+    if profile == "frontend" or words & {
+        "frontend", "design", "android", "compose", "oberfläche", "ui", "ux", "layout", "web",
+    }:
+        selected.add("oberflaeche")
+    if words & {
+        "api", "mcp", "connector", "integration", "integrationen", "llm", "routing", "werkzeug",
+        "werkzeuge", "plugin", "plugins", "provider", "tools",
+    }:
+        selected.add("integrationen")
+    return tuple(pack for pack in PACKS if pack in selected)
 
 
 def install(pack: str, target: Path, source: Path = SOURCE, skip_existing: bool = False) -> dict:
@@ -64,14 +86,24 @@ def main() -> int:
     parser.add_argument("--pack", choices=PACKS)
     parser.add_argument("--target", type=Path)
     parser.add_argument("--skip-existing", action="store_true", help="Vorhandene Skills im Ziel erhalten")
+    parser.add_argument("--auto", action="store_true", help="Nur passende lokale Packs übernehmen")
+    parser.add_argument("--task-stdin", action="store_true", help="Auftrag über stdin statt Kommandozeile lesen")
+    parser.add_argument("--profile", default="superagent")
     args = parser.parse_args()
     if args.list:
         print(json.dumps(PACKS, ensure_ascii=False, indent=2))
         return 0
-    if not args.pack or not args.target:
-        parser.error("--pack und --target sind für die Installation erforderlich")
+    if not args.target or args.auto == bool(args.pack) or (args.task_stdin and not args.auto):
+        parser.error("Benötigt --target sowie genau eine Option --pack/--auto; --task-stdin nur mit --auto")
     try:
-        print(json.dumps(install(args.pack, args.target, skip_existing=args.skip_existing), ensure_ascii=False))
+        if args.auto:
+            task = sys.stdin.read(131073) if args.task_stdin else ""
+            if len(task) > 131072:
+                raise ValueError("Auftrag übersteigt die Größenbegrenzung für die Pack-Auswahl")
+            reports = [install(pack, args.target, skip_existing=True) for pack in select_packs(task, args.profile)]
+            print(json.dumps(reports, ensure_ascii=False))
+        else:
+            print(json.dumps(install(args.pack, args.target, skip_existing=args.skip_existing), ensure_ascii=False))
     except (ValueError, OSError) as error:
         parser.exit(2, f"Fehler: {error}\n")
     return 0

@@ -196,6 +196,45 @@ class CandidateBuildingTests(unittest.TestCase):
         candidates = hunter.build_candidates(env, discover=fake_discovery([]))
         self.assertEqual(candidates, [hunter.ModelInfo("groq", "llama-3.3-70b-versatile")])
 
+    def test_forced_paid_model_cannot_override_free_only(self):
+        env = {"MODEL_INPUT": "openai/gpt-4o-mini", "OPENAI_API_KEY": "k"}
+        discover = fake_discovery([])
+        self.assertEqual(hunter.build_candidates(env, discover=discover), [])
+        self.assertEqual(discover.calls, [])
+        self.assertEqual(
+            hunter.build_candidates(env, discover=discover, include_paid=True),
+            [hunter.ModelInfo("openai", "gpt-4o-mini")],
+        )
+
+    def test_forced_openrouter_must_be_in_current_zero_price_catalog_once(self):
+        proven = hunter.parse_openrouter_free_models(OPENROUTER_PAYLOAD)
+        for model in ("openai/gpt-4o-mini", "legacy/free-without-pricing:free", "vendor/missing:free"):
+            with self.subTest(model=model):
+                discover = fake_discovery(proven)
+                env = {"OPENROUTER_API_KEY": "k", "MODEL_INPUT": "openrouter/" + model}
+                self.assertEqual(hunter.build_candidates(env, discover=discover), [])
+                self.assertEqual(len(discover.calls), 1)
+        discover = fake_discovery(proven)
+        env = {"OPENROUTER_API_KEY": "k", "MODEL_INPUT": "openrouter/qwen/qwen3-coder:free"}
+        self.assertEqual(hunter.build_candidates(env, discover=discover), [proven[0]])
+        self.assertEqual(len(discover.calls), 1)
+
+    def test_unavailable_or_unconfigured_forced_route_fails_closed(self):
+        discover = fake_discovery([])
+        for env in (
+            {"MODEL_INPUT": "openrouter/qwen/qwen3-coder:free"},
+            {"MODEL_INPUT": "groq/llama-3.3-70b-versatile"},
+            {"MODEL_INPUT": "groq/vendor/unconfigured", "GROQ_API_KEY": "k"},
+        ):
+            with self.subTest(model=env["MODEL_INPUT"]):
+                self.assertEqual(hunter.build_candidates(env, discover=discover), [])
+        self.assertEqual(discover.calls, [])
+
+    def test_deliberately_excluded_forced_route_only_falls_back_to_free_candidates(self):
+        env = {"MODEL_INPUT": "openai/gpt-4o-mini", "HUNTER_EXCLUDE": "openai:gpt-4o-mini", "OPENAI_API_KEY": "k"}
+        labels = [info.label for info in hunter.build_candidates(env, discover=fake_discovery([]))]
+        self.assertEqual(labels, ["pollinations:openai"])
+
     def test_preference_reorders_providers(self):
         env = {"OPENROUTER_API_KEY": "k", "GROQ_API_KEY": "g", "HUNTER_PREFER": "groq,openrouter"}
         discover = fake_discovery([hunter.ModelInfo("openrouter", "qwen/qwen3-coder:free", 262144, True)])
@@ -216,7 +255,7 @@ class AutopilotHintTests(unittest.TestCase):
         candidates = hunter.build_candidates(env, discover=fake_discovery(models))
         self.assertNotIn("qwen/qwen3-coder:free", [info.model for info in candidates])
 
-    def test_status_hints_bring_models_into_the_hunt(self):
+    def test_status_hints_only_rank_current_configured_or_zero_price_models(self):
         with tempfile.TemporaryDirectory() as folder:
             path = self.write_status(
                 folder,
@@ -224,20 +263,25 @@ class AutopilotHintTests(unittest.TestCase):
                     {"provider": "openrouter", "model": "weak/model:free", "chat_ok": True, "tools_ok": False},
                     {"provider": "openrouter", "model": "tool/model:free", "chat_ok": True, "tools_ok": True},
                     {"provider": "gemini", "model": "gemini-2.5-flash", "chat_ok": True, "tools_ok": True},
+                    {"provider": "openai", "model": "gpt-4o-mini", "chat_ok": True, "tools_ok": True},
+                    {"provider": "groq", "model": "unconfigured-model", "chat_ok": True, "tools_ok": True},
+                    {"provider": "openrouter", "model": "uncertain/model:free", "chat_ok": True, "tools_ok": "false"},
                 ],
             )
-            env = {"OPENROUTER_API_KEY": "k", "HUNTER_STATUS_FILE": path}
-            discover = fake_discovery([hunter.ModelInfo("openrouter", "native/model:free", 262144, True)])
-            labels = [info.label for info in hunter.build_candidates(env, discover=discover)]
-        # Hinweise bringen ihre Modelle mit, die Werkzeugeignung wird übernommen;
-        # gemini fehlt der Schlüssel und bleibt draußen.
-        self.assertIn("openrouter:tool/model:free", labels)
-        self.assertIn("openrouter:weak/model:free", labels)
-        self.assertNotIn("gemini:gemini-2.5-flash", labels)
-        self.assertLess(
-            labels.index("openrouter:tool/model:free"),
-            labels.index("openrouter:weak/model:free"),
-        )
+            env = {"OPENROUTER_API_KEY": "k", "OPENAI_API_KEY": "p", "GROQ_API_KEY": "g", "HUNTER_STATUS_FILE": path}
+            discover = fake_discovery([
+                hunter.ModelInfo("openrouter", "native/model:free", 262144, False),
+                hunter.ModelInfo("openrouter", "tool/model:free", 64000, False),
+                hunter.ModelInfo("openrouter", "uncertain/model:free", 128000, False),
+            ])
+            labels = [info.label for info in hunter.build_candidates(env, discover=discover, max_per_provider=1)]
+            self.assertIn("openrouter:tool/model:free", labels)
+            self.assertFalse(any(name in labels for name in (
+                "openrouter:weak/model:free", "openrouter:uncertain/model:free",
+                "gemini:gemini-2.5-flash", "openai:gpt-4o-mini", "groq:unconfigured-model",
+            )))
+            self.assertEqual(len([label for label in labels if label.startswith("openrouter:")]), 1)
+            self.assertEqual(len(discover.calls), 1)
 
     def test_hints_promote_no_keyless_route(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -416,6 +460,16 @@ class MainTests(unittest.TestCase):
         )
         self.assertEqual(code, 0)
         self.assertEqual(seen, [])
+
+    def test_rejected_forced_paid_route_never_sends_probe(self):
+        seen = []
+        code, _, written, _ = self.run_main(
+            ["--model", "openai/gpt-4o-mini"], {"OPENAI_API_KEY": "k"},
+            fake_discovery([]), fake_ping({"openai:gpt-4o-mini": True}, seen=seen),
+        )
+        self.assertEqual(code, 3)
+        self.assertEqual(seen, [])
+        self.assertEqual(written, {})
 
     def test_forced_model_is_used(self):
         code, _, written, _ = self.run_main(
