@@ -17,12 +17,18 @@ on:
     paths:
       - "android/**"
       - "scripts/android_release_tag.py"
+      - "scripts/android_emulator_smoke.sh"
+      - "scripts/android_ui_smoke.py"
+      - "tests/test_android_ui_smoke.py"
       - "tests/test_android_release_tag.py"
       - ".github/workflows/android-build.yml"
   pull_request:
     paths:
       - "android/**"
       - "scripts/android_release_tag.py"
+      - "scripts/android_emulator_smoke.sh"
+      - "scripts/android_ui_smoke.py"
+      - "tests/test_android_ui_smoke.py"
       - "tests/test_android_release_tag.py"
       - ".github/workflows/android-build.yml"
 
@@ -106,3 +112,44 @@ jobs:
             --repo "$GITHUB_REPOSITORY" \
             --title "OpenHands Devbox ${RELEASE_TAG}" \
             --notes "Debug-APK der OpenHands-Steuer-App. Installation über Android-Einstellungen (unbekannte Quellen) erlauben."
+
+
+  emulator-smoke:
+    name: Android-Emulator · Swarm-Deck
+    needs: apk
+    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    permissions:
+      contents: read
+    steps:
+      - name: Repository auschecken
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Debug-APK dieses Laufs herunterladen
+        uses: actions/download-artifact@v4
+        with:
+          name: openhands-devbox-apk
+          path: ${{ runner.temp }}/devbox-smoke-apk
+
+      - name: Beschleunigung im temporären Runner freigeben
+        run: |
+          if [ -c /dev/kvm ] && { [ ! -r /dev/kvm ] || [ ! -w /dev/kvm ]; }; then
+            sudo chgrp "$(id -gn)" /dev/kvm
+            sudo chmod g+rw /dev/kvm
+          fi
+
+      - name: App starten und Navigation am Emulator prüfen
+        run: |
+          bash scripts/android_emulator_smoke.sh \
+            "$RUNNER_TEMP/devbox-smoke-apk/app-debug.apk" "$RUNNER_TEMP/devbox-emulator-logs"
+
+      - name: Emulator-Diagnostik und UI-Nachweise sichern
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: openhands-devbox-emulator-smoke
+          path: ${{ runner.temp }}/devbox-emulator-logs/
+          if-no-files-found: warn

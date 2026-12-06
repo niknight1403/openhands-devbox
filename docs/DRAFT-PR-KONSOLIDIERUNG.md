@@ -17,3 +17,20 @@ Swarm-Deck-Standard und die Auftragsgrenzen der App bleiben erhalten.
 Keine PR-Akten oder Branches löschen, keine Release- oder Schutzregeln ändern.
 Ein grüner Test auf dem alten Head oder einem Zwischenzweig belegt keinen
 Merge gegen das heutige `main`.
+
+## Nacharbeit für die letzten fünf Entwürfe
+
+- **#34:** Die Projektzentrale trennt Katalogprojekt, Modellroute und Gedächtnis.
+  Eine veraltete Antwort wird beim Wechsel von Projekt oder Konto verworfen.
+  Die bereits übernommene Vorschau bleibt unverändert.
+- **#49/#53:** Das optionale Profil `swarm` verbindet Android und GitHub mit fünf
+  echten sequenziellen Entwicklungsrollen. Start nur als manueller Auftrag im
+  freigegebenen Projekt. Maximal acht Aufrufe, zwölf Minuten je Aufruf und
+  ausschließlich Gratis-Routen. Kein Folgelauf oder automatischer Merge aus der App.
+- **#52:** Statt eines pauschalen Neustarts wird nur ein klar erkannter lokaler
+  Snapshot-E/A-Fehler höchstens einmal behoben, bevor die jeweilige Rolle startet.
+  Zeitlimit, Signal oder unklarer Zustand lösen keinen Neustart aus.
+- **#57:** Der normale APK-Workflow testet den installierten Build auf einem
+  frischen Android-Emulator. Die UI-Prüfung navigiert durch Swarm, Chat,
+  Repo-Lader, Workflow und Atlas, ohne einen Agentenauftrag zu starten oder
+  Zugangsdaten zu benötigen.

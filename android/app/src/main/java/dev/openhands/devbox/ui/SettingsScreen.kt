@@ -1,5 +1,6 @@
 package dev.openhands.devbox.ui
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -34,7 +35,7 @@ import dev.openhands.devbox.data.Projects
 import dev.openhands.devbox.data.Settings
 import dev.openhands.devbox.data.WorkspaceLinks
 
-private val profileOptions = listOf("superagent", "implementer", "frontend", "security", "quality")
+private val profileOptions = listOf("superagent", "swarm", "implementer", "frontend", "security", "quality")
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -173,12 +174,20 @@ fun SettingsScreen(
 
             Spacer(Modifier.height(4.dp))
             Text("Agentenprofil", style = MaterialTheme.typography.titleMedium)
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(
+                "Superagent bleibt Standard. Swarm ist optional und benötigt einen Workflow mit Unterstützung für das Profil swarm.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
                 profileOptions.forEach { option ->
                     FilterChip(
                         selected = profile == option,
                         onClick = { profile = option },
-                        label = { Text(option, style = MaterialTheme.typography.labelSmall) },
+                        label = { Text(if (option == "swarm") "Swarm" else option, style = MaterialTheme.typography.labelSmall) },
                     )
                 }
             }

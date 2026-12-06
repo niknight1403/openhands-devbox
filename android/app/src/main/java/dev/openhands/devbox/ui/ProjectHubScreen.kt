@@ -20,12 +20,14 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import dev.openhands.devbox.data.ProjectChoice
 import dev.openhands.devbox.data.Projects
 import dev.openhands.devbox.data.WorkflowRun
 import dev.openhands.devbox.data.Job
+import dev.openhands.devbox.data.resolveProjectHubState
 
 @Composable
 @OptIn(ExperimentalMaterial3Api::class)
@@ -47,8 +49,13 @@ fun ProjectHubScreen(
     onRefreshWorkflowRuns: () -> Unit,
     onBack: () -> Unit,
 ) {
-    val selected = Projects.findBySlug(selectedProject)
-    LaunchedEffect(selectedProject) { onRefreshMemory(); onRefreshRoutes(); onRefreshWorkflowRuns() }
+    val hub = remember(selectedProject, model) { resolveProjectHubState(selectedProject, model) }
+    val activeProject = hub.selectedProject
+    LaunchedEffect(activeProject?.slug) {
+        if (activeProject != null) onRefreshMemory()
+        onRefreshRoutes()
+        onRefreshWorkflowRuns()
+    }
     Scaffold(
         topBar = {
             TopAppBar(
@@ -177,14 +184,14 @@ fun ProjectHubScreen(
                 }
             }
             Text(
-                "Wähle ein freigegebenes Projekt. Mit gültigem GitHub-Zugang startet beim Wechsel eine Analyse mit Verbesserungsvorschlägen und höchstens einer kleinen Optimierung. Den Lauf siehst du im Chat.",
+                "Wähle ein freigegebenes Projekt, um es im Dot-Chat zu laden. Ein Auftrag startet erst, wenn du ihn ausdrücklich absendest.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Projects.alle.forEach { project ->
                 ProjectCard(
                     project = project,
-                    selected = project.slug == selectedProject,
+                    selected = project.slug == activeProject?.slug,
                     onClick = { onSelectProject(project.slug) },
                 )
             }
@@ -192,14 +199,14 @@ fun ProjectHubScreen(
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text("Projektgedächtnis", style = MaterialTheme.typography.titleMedium)
-                        TextButton(onClick = onRefreshMemory, enabled = selectedProject.isNotBlank()) { Text("Aktualisieren") }
+                        TextButton(onClick = onRefreshMemory, enabled = activeProject != null) { Text("Aktualisieren") }
                     }
                     Text(
-                        projectMemoryStatus,
+                        if (activeProject == null) "Bitte zuerst ein freigegebenes Projekt auswählen." else projectMemoryStatus,
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    if (projectMemory.isNotBlank()) {
+                    if (activeProject != null && projectMemory.isNotBlank()) {
                         Text(
                             projectMemory,
                             style = MaterialTheme.typography.bodySmall,
@@ -207,7 +214,8 @@ fun ProjectHubScreen(
                         )
                     } else {
                         Text(
-                            "Hier erscheinen dokumentierte Läufe, Entscheidungen, Befunde, Wiederholungswarnungen und offene Punkte aus projects/$selectedProject/GEDAEHNTNIS.md.",
+                            hub.memoryPath?.let { "Hier erscheinen dokumentierte Läufe, Entscheidungen und offene Punkte aus $it." }
+                                ?: "Das Projektgedächtnis ist nur für Projekte aus der freigegebenen Liste verfügbar.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -221,8 +229,7 @@ fun ProjectHubScreen(
                         TextButton(onClick = onRefreshRoutes) { Text("Aktualisieren") }
                     }
                     Text(
-                        if (model.isBlank()) "Automatische Routenwahl ist für neue Agentenläufe konfiguriert."
-                        else "Manuelles Modell vorgegeben: $model",
+                        hub.routeDescription,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -231,16 +238,16 @@ fun ProjectHubScreen(
                         Text(routeDetails, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     FilterChip(
-                        selected = model.isBlank(),
+                        selected = hub.usesAutomaticRoute,
                         onClick = {},
                         enabled = false,
-                        label = { Text(if (model.isBlank()) "Automatische Route" else "Modell fest vorgegeben") },
+                        label = { Text(hub.routeChipLabel) },
                     )
                 }
             }
-            if (selected != null) {
+            hub.liveOpenLabel?.let { label ->
                 Button(onClick = onOpenLiveApp, modifier = Modifier.fillMaxWidth()) {
-                    Text("${selected.label} live öffnen")
+                    Text(label)
                 }
             }
         }

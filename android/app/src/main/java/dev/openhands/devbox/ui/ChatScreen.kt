@@ -61,7 +61,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.openhands.devbox.data.RepositorySuggestion
 
-private val profiles = listOf("superagent", "implementer", "frontend", "security", "quality")
+private val profiles = listOf("superagent", "swarm", "implementer", "frontend", "security", "quality")
 
 private data class PublicAttachmentDraft(val task: String, val names: List<String>)
 
@@ -184,16 +184,17 @@ fun ChatScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Text(
-                        text = "Profil: $profile",
+                        text = if (profile == "swarm") "Profil: Swarm · nacheinander" else "Profil: $profile",
                         modifier = Modifier.weight(1f),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    Text("Autonom", style = MaterialTheme.typography.labelMedium)
+                    Text(if (profile == "swarm") "Nur Draft-PR" else "Autonom",
+                        style = MaterialTheme.typography.labelMedium)
                     Switch(
-                        checked = autoMerge,
+                        checked = autoMerge && profile != "swarm",
                         onCheckedChange = onAutoMergeChange,
-                        enabled = !busy,
+                        enabled = !busy && profile != "swarm",
                     )
                 }
                 if (attachments.isNotEmpty()) {
@@ -313,6 +314,14 @@ fun ChatScreen(
                 }
             }
             HorizontalDivider()
+            if (profile == "swarm") {
+                Text(
+                    "Swarm nutzt auf GitHub mehrere feste Rollen nacheinander. Der Lauf startet erst mit Senden.",
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -324,7 +333,7 @@ fun ChatScreen(
                     FilterChip(
                         selected = entry == profile,
                         onClick = { onProfileChange(entry) },
-                        label = { Text(entry, style = MaterialTheme.typography.labelSmall) },
+                        label = { Text(if (entry == "swarm") "Swarm" else entry, style = MaterialTheme.typography.labelSmall) },
                         enabled = !busy,
                     )
                 }

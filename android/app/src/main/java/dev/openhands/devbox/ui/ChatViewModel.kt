@@ -103,6 +103,8 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
 
     private var activeJob: Job? = null
     private var insightJob: Job? = null
+    private var memoryJob: Job? = null
+    private var memoryGeneration = 0L
     private var attachmentReads = 0
     private var targetEpoch = 0L
     private val prScopes = mutableMapOf<Int, String>()
@@ -182,6 +184,10 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         settings = scoped
         if (prev != target || tokenChanged || controlChanged) {
             ++targetEpoch
+            ++memoryGeneration
+            memoryJob?.cancel()
+            projectMemory = ""
+            projectMemoryStatus = "Noch nicht geladen"
             anhaengsel.clear()
             anhaengselDaten.clear()
             if (prev != target || controlChanged) {
@@ -308,34 +314,36 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
 
     /** Lädt das Projektgedächtnis aus dem Steuer-Repository, in dem der Workflow es fortschreibt. */
     fun loadProjectMemory() {
-        val slug = settings.project
-        if (slug.isBlank()) {
-            projectMemory = ""
-            projectMemoryStatus = "Bitte zuerst ein Projekt auswählen."
+        val generation = ++memoryGeneration
+        memoryJob?.cancel()
+        projectMemory = ""
+        val project = Projects.findBySlug(settings.project)
+        val token = settings.token
+        val repository = settings.controlRepoFullName
+        if (project == null) {
+            projectMemoryStatus = "Bitte zuerst ein bekanntes Katalogprojekt auswählen."
             return
         }
-        if (settings.token.isBlank()) {
-            projectMemory = ""
-            projectMemoryStatus = "GitHub-Token fehlt. Bitte in den Einstellungen hinterlegen."
+        if (token.isBlank() || WorkspaceLinks.repository(repository) == null) {
+            projectMemoryStatus = "GitHub-Zugang und Steuer-Repository in den Einstellungen prüfen."
             return
         }
-        projectMemoryStatus = "Projektgedächtnis wird geladen ..."
-        viewModelScope.launch {
+        projectMemoryStatus = "Projektgedächtnis wird geladen …"
+        memoryJob = viewModelScope.launch {
             try {
-                val repository = "${settings.controlOwner}/${settings.controlRepo}"
-                val path = "projects/$slug/GEDAEHNTNIS.md"
-                projectMemory = GitHubApi { settings.token }.readRepositoryFile(repository, path)
+                val path = "projects/${project.slug}/GEDAECHTNIS.md"
+                val contents = GitHubApi { token }.readRepositoryFile(repository, path)
+                if (memoryGeneration != generation) return@launch
+                projectMemory = contents
                 projectMemoryStatus = "Aus $repository geladen · main"
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (error: GitHubApi.ApiException) {
-                projectMemory = ""
-                projectMemoryStatus = if (error.code == 404) {
-                    "Für dieses Projekt ist noch kein Gedächtnis gespeichert."
-                } else {
-                    "Laden fehlgeschlagen: ${error.message}"
-                }
-            } catch (error: Exception) {
-                projectMemory = ""
-                projectMemoryStatus = "Laden fehlgeschlagen: ${error.message ?: "unbekannter Fehler"}"
+                if (memoryGeneration != generation) return@launch
+                projectMemoryStatus = if (error.code == 404) "Für dieses Projekt ist noch kein Gedächtnis gespeichert."
+                    else "Laden fehlgeschlagen (HTTP ${error.code})."
+            } catch (_: Exception) {
+                if (memoryGeneration == generation) projectMemoryStatus = "Projektgedächtnis nicht verfügbar."
             }
         }
     }
@@ -375,16 +383,17 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             push(false, "Dateien werden erst nach ausdrücklicher Bestätigung öffentlich bereitgestellt.", isError = true)
             return
         }
+        val draftOnly = attachments.isNotEmpty() || settings.profile == "swarm"
         val requestSettings = settings.copy(
             targetRepo = targetRepo,
-            autoMerge = settings.autoMerge && attachments.isEmpty(),
-            autoIterate = settings.autoIterate && attachments.isEmpty(),
+            autoMerge = settings.autoMerge && !draftOnly,
+            autoIterate = settings.autoIterate && !draftOnly,
         )
         val api = GitHubApi { requestSettings.token }
         val engine = AutonomyEngine(api)
         val iterations = if (requestSettings.autoIterate) requestSettings.maxIterations.coerceIn(1, 3) else 1
         push(true, task)
-        if (attachments.isNotEmpty()) push(false, "Mit Anhängen bleibt der Lauf bei einem Draft-PR; kein automatischer Merge oder Folgelauf.")
+        if (draftOnly) push(false, "Dieser Auftrag bleibt beim Draft-PR; kein automatischer Merge oder Folgelauf.")
         busy = true
         lastFailed = false
         runUrl = null
