@@ -64,12 +64,12 @@ fun AgentSwarmScreen(
             TopAppBar(
                 title = {
                     Column {
-                        Text("Agenten-Swarm", fontWeight = FontWeight.SemiBold)
+                        Text("Swarm-Deck", fontWeight = FontWeight.SemiBold)
                         Text("SUPERAGENT  /  KOMPETENZ-WÄCHTER", style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 },
-                navigationIcon = { TextButton(onClick = onBack) { Text("Zurück") } },
+                navigationIcon = { TextButton(onClick = onBack) { Text("Zentrale") } },
                 actions = { TextButton(onClick = onRefresh) { Text("Aktualisieren") } },
             )
         },

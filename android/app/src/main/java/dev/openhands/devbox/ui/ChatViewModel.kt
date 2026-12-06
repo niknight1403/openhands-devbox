@@ -12,7 +12,10 @@ import androidx.lifecycle.viewModelScope
 import dev.openhands.devbox.data.AutonomyEngine
 import dev.openhands.devbox.data.GitHubApi
 import dev.openhands.devbox.data.Projects
-import dev.openhands.devbox.data.ProjectAnalysis
+import dev.openhands.devbox.data.DevelopmentAttachment
+import dev.openhands.devbox.data.DevelopmentScope
+import dev.openhands.devbox.data.RepositorySuggestion
+import dev.openhands.devbox.data.WorkspaceLinks
 import dev.openhands.devbox.data.Settings
 import dev.openhands.devbox.data.SettingsStore
 import kotlinx.coroutines.CancellationException
@@ -37,7 +40,6 @@ data class ChatMessage(
 class ChatViewModel(application: Application) : AndroidViewModel(application) {
 
     private val store = SettingsStore(application)
-    private val engine = AutonomyEngine(GitHubApi { settings.token })
 
     var settings by mutableStateOf(store.load())
         private set
@@ -100,7 +102,18 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     private class AttachmentTooLargeException : Exception()
 
     private var activeJob: Job? = null
-    private var pendingAnalysisTarget: String? = null
+    private var insightJob: Job? = null
+    private var attachmentReads = 0
+    private var targetEpoch = 0L
+    private val prScopes = mutableMapOf<Int, String>()
+    var projectAnalysisStatus by mutableStateOf("Repository laden, um Vorschläge zu erhalten.")
+        private set
+    var suggestions by mutableStateOf<List<RepositorySuggestion>>(emptyList())
+        private set
+    var liveWorkflow by mutableStateOf<DotLiveWorkflow?>(null)
+        private set
+    val currentTargetRepo: String
+        get() = Projects.targetRepoFor(Projects.findBySlug(settings.project), settings.targetRepo)
     private var counter = 0L
     private var lastFailed = false
 
@@ -115,30 +128,69 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun updateSettings(next: Settings) {
-        val previousProject = settings.project
-        val previousTarget = Projects.findBySlug(settings.project)?.targetShort ?: settings.targetRepo
-        val nextTarget = Projects.findBySlug(next.project)?.targetShort ?: next.targetRepo
-        store.save(next)
-        settings = next
-        val projekt = Projects.findBySlug(next.project)
-        push(
-            false,
-            if (projekt != null) {
-                "Einstellungen gespeichert. Projekt: ${projekt.label}. Ziel: ${projekt.targetShort}."
-            } else {
-                "Einstellungen gespeichert. Zielprojekt: ${next.targetRepo}."
-            },
-        )
-        if (previousTarget != nextTarget || previousProject != next.project) {
-            if (busy) {
-                pendingAnalysisTarget = nextTarget
-                push(false, "Projekt gewählt. Die Analyse startet nach dem laufenden Auftrag.")
-            } else if (next.isValid()) {
-                sendTask(ProjectAnalysis.task, analysis = true)
-            } else {
-                push(false, "Projekt gewählt. Automatische Analyse benötigt gültige GitHub-Einstellungen.", isError = true)
+    fun loadProject(raw: String): Boolean {
+        val repo = DevelopmentScope.inputRepository(raw) ?: return false
+        if (busy) return false
+        val matched = Projects.alle.firstOrNull { it.targetRepoFullName.equals(repo, ignoreCase = true) }
+        val target = DevelopmentScope.developmentRepository(repo) ?: repo
+        val previous = currentTargetRepo
+        updateSettings(settings.copy(
+            project = matched?.slug.orEmpty(),
+            targetRepo = target,
+            livePreviewUrl = if (previous.equals(target, ignoreCase = true)) settings.livePreviewUrl else matched?.previewUrl.orEmpty(),
+        ))
+        if (previous.equals(target, ignoreCase = true)) analyzeProject()
+        return true
+    }
+
+    fun analyzeProject() {
+        val repo = DevelopmentScope.inputRepository(currentTargetRepo) ?: return
+        val token = settings.token
+        insightJob?.cancel()
+        suggestions = emptyList()
+        projectAnalysisStatus = "Lese Repository-Metadaten und Dateinamen von $repo …"
+        insightJob = viewModelScope.launch {
+            try {
+                val result = GitHubApi { token }.repositoryInsights(repo)
+                if (currentTargetRepo != repo || settings.token != token) return@launch
+                suggestions = result.suggestions
+                projectAnalysisStatus = "$repo · ${result.defaultBranch} · ${result.evidenceStatus}"
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: GitHubApi.ApiException) {
+                if (currentTargetRepo == repo && settings.token == token) {
+                    projectAnalysisStatus = "Repository nicht lesbar (HTTP ${error.code}). Prüfe Adresse und Leserechte."
+                }
+            } catch (_: Exception) {
+                if (currentTargetRepo == repo && settings.token == token) projectAnalysisStatus = "Analyse nicht verfügbar. Verbindung prüfen und erneut versuchen."
             }
+        }
+    }
+
+    fun updateSettings(next: Settings) {
+        val prev = currentTargetRepo
+        val target = Projects.targetRepoFor(Projects.findBySlug(next.project), next.targetRepo)
+        if (busy && (prev != target || settings.controlRepoFullName != next.controlRepoFullName || settings.token != next.token)) {
+            push(false, "Projekt und Zugang bleiben während des laufenden Auftrags gebunden.", isError = true)
+            return
+        }
+        val tokenChanged = settings.token != next.token
+        val controlChanged = settings.controlRepoFullName != next.controlRepoFullName
+        val scoped = if (prev != target && next.livePreviewUrl == settings.livePreviewUrl)
+            next.copy(livePreviewUrl = "") else next
+        store.save(scoped)
+        settings = scoped
+        if (prev != target || tokenChanged || controlChanged) {
+            ++targetEpoch
+            anhaengsel.clear()
+            anhaengselDaten.clear()
+            if (prev != target || controlChanged) {
+                messages.clear()
+                prScopes.clear()
+                runUrl = null
+                liveWorkflow = null
+            }
+            analyzeProject()
         }
     }
 
@@ -302,63 +354,85 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun sendTask(text: String, analysis: Boolean = false) {
+    fun sendTask(text: String, publicAttachmentsConfirmed: Boolean = false) {
         val task = text.trim()
         if (task.isEmpty() || busy) return
-        if (!settings.isValid()) {
-            push(false, "Bitte zuerst die Einstellungen ausfüllen: Token und Zielprojekt.", isError = true)
+        if (attachmentReads > 0) {
+            push(false, "Warte, bis die ausgewählten Anhänge eingelesen sind.", isError = true)
             return
         }
-        push(true, if (analysis) "Projektanalyse starten: Befunde prüfen, Verbesserungen priorisieren und eine kleine Optimierung umsetzen." else task)
+        val targetRepo = DevelopmentScope.developmentRepository(currentTargetRepo)
+        if (targetRepo == null) {
+            push(false, "Für dieses Repository ist nur die Analyse freigegeben.", isError = true)
+            return
+        }
+        if (!settings.isValid()) {
+            push(false, "Bitte zuerst die Einstellungen prüfen: GitHub-Token und Zielprojekt.", isError = true)
+            return
+        }
+        val attachments = anhaengselDaten.toMap()
+        if (attachments.isNotEmpty() && !publicAttachmentsConfirmed) {
+            push(false, "Dateien werden erst nach ausdrücklicher Bestätigung öffentlich bereitgestellt.", isError = true)
+            return
+        }
+        val requestSettings = settings.copy(
+            targetRepo = targetRepo,
+            autoMerge = settings.autoMerge && attachments.isEmpty(),
+            autoIterate = settings.autoIterate && attachments.isEmpty(),
+        )
+        val api = GitHubApi { requestSettings.token }
+        val engine = AutonomyEngine(api)
+        val iterations = if (requestSettings.autoIterate) requestSettings.maxIterations.coerceIn(1, 3) else 1
+        push(true, task)
+        if (attachments.isNotEmpty()) push(false, "Mit Anhängen bleibt der Lauf bei einem Draft-PR; kein automatischer Merge oder Folgelauf.")
         busy = true
         lastFailed = false
+        runUrl = null
+        liveWorkflow = DotLiveWorkflow(requestSettings.controlRepoFullName, targetRepo)
         statusText = "Auftrag wird übergeben"
-
-        val requestSettings = if (analysis) {
-            settings.copy(profile = "superagent", autoMerge = false, autoIterate = false)
-        } else {
-            settings
-        }
-        val iterations = if (requestSettings.autoIterate) requestSettings.maxIterations.coerceIn(1, 3) else 1
 
         activeJob = viewModelScope.launch {
             try {
-                val dateien = if (analysis) emptyList() else ladeAnhaengselHoch()
+                val links = uploadAttachments(api, targetRepo, attachments)
                 for (iteration in 1..iterations) {
-                    val prompt = if (iteration == 1) {
-                        task
-                    } else {
-                        "Folgedurchlauf $iteration für ${settings.targetRepo}: Prüfe das Ergebnis des vorherigen Laufs gegen die ursprüngliche Aufgabe \"$task\". " +
-                            "Schließe bestätigte Lücken, behebe Fehler und vervollständige fehlende Bedien- oder Fehlerzustände. Halte die Änderungen klein und prüfbar."
+                    if (iteration > 1) {
+                        runUrl = null
+                        liveWorkflow = DotLiveWorkflow(requestSettings.controlRepoFullName, targetRepo)
                     }
-                    engine.execute(AutonomyEngine.Request(requestSettings, prompt, iteration, iterations, assets = dateien)) { event ->
-                        handle(event)
+                    val prompt = if (iteration == 1) task else
+                        "Folgedurchlauf $iteration für $targetRepo: Prüfe das Ergebnis des vorherigen Laufs gegen den ursprünglichen Auftrag. Halte Änderungen klein und prüfbar.\n$task"
+                    engine.execute(AutonomyEngine.Request(requestSettings, prompt, iteration, iterations, assets = links)) { event ->
+                        handle(event, targetRepo)
                     }
                     if (lastFailed) break
+                    if (iteration == 1) attachments.keys.forEach(::removeAttachment)
                 }
                 if (!lastFailed) push(false, "Durchlauf abgeschlossen.")
             } catch (cancelled: CancellationException) {
-                push(false, "Gestoppt. Ein bereits gestarteter Lauf in GitHub Actions läuft weiter.")
-            } catch (error: Exception) {
-                push(false, "Fehler: ${error.message ?: error::class.simpleName}", isError = true)
+                liveWorkflow = liveWorkflow?.copy(state = "Verfolgung lokal gestoppt")
+                push(false, "Verfolgung gestoppt. Ein bereits gestarteter GitHub-Lauf läuft weiter.")
+            } catch (error: GitHubApi.ApiException) {
+                liveWorkflow = liveWorkflow?.copy(state = "Anfrage fehlgeschlagen")
+                push(false, "GitHub-Anfrage fehlgeschlagen (HTTP ${error.code}).", isError = true)
+            } catch (_: Exception) {
+                liveWorkflow = liveWorkflow?.copy(state = "Anfrage fehlgeschlagen")
+                push(false, "Auftrag nicht bestätigt. Prüfe Verbindung und GitHub vor einem erneuten Senden.", isError = true)
             } finally {
                 busy = false
                 statusText = "Bereit"
                 activeJob = null
-                val pending = pendingAnalysisTarget
-                pendingAnalysisTarget = null
-                if (pending != null && settings.isValid()) {
-                    sendTask(ProjectAnalysis.task, analysis = true)
-                }
             }
         }
     }
 
     fun addAttachment(uri: Uri) {
-        if (anhaengsel.size >= maxAnhaengsel) {
+        if (busy) return
+        if (anhaengsel.size + attachmentReads >= maxAnhaengsel) {
             push(false, "Höchstens $maxAnhaengsel Dateien je Auftrag.", isError = true)
             return
         }
+        val selectedEpoch = targetEpoch
+        ++attachmentReads
         viewModelScope.launch {
             val kontext = getApplication<Application>()
             try {
@@ -372,6 +446,11 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                         }
                     }
                 } ?: uri.lastPathSegment ?: "datei"
+                val safeName = DevelopmentAttachment.safeName(name)
+                if (safeName == null) {
+                    if (targetEpoch == selectedEpoch) push(false, "Dateiformat nicht erlaubt oder Name deutet auf geheime Daten hin.", isError = true)
+                    return@launch
+                }
                 val bytes = withContext(Dispatchers.IO) {
                     kontext.contentResolver.openInputStream(uri)?.use { input ->
                         val output = ByteArrayOutputStream()
@@ -387,15 +466,21 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                         output.toByteArray()
                     }
                 }
+                if (targetEpoch != selectedEpoch || busy) return@launch
                 when {
                     bytes == null || bytes.isEmpty() ->
                         push(false, "Die Datei konnte nicht gelesen werden.", isError = true)
                     else -> {
-                        val basis = name.substringAfterLast('/').ifBlank { "datei" }
+                        val total = anhaengselDaten.values.sumOf { it.size }
+                        if (total + bytes.size > 40 * 1024 * 1024) {
+                            push(false, "Höchstens 40 MB Anhänge insgesamt je Auftrag.", isError = true)
+                            return@launch
+                        }
+                        val basis: String = safeName
                         val punkt = basis.lastIndexOf('.')
                         val stamm = if (punkt > 0) basis.substring(0, punkt) else basis
                         val endung = if (punkt > 0) basis.substring(punkt) else ""
-                        var anzeige = basis
+                        var anzeige: String = basis
                         var index = 2
                         while (anhaengselDaten.containsKey(anzeige)) {
                             anzeige = "$stamm ($index)$endung"
@@ -403,13 +488,17 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                         }
                         anhaengselDaten[anzeige] = bytes
                         anhaengsel.add(anzeige)
-                        push(false, "Angehängt: $anzeige (${bytes.size / 1024} KB). Wird beim Senden ins Zielprojekt geladen.")
+                        push(false, "Angehängt: $anzeige (${bytes.size / 1024} KB). Bleibt lokal bis zur ausdrücklichen Upload-Bestätigung.")
                     }
                 }
-            } catch (error: AttachmentTooLargeException) {
-                push(false, "Datei zu groß. Erlaubt sind ${maxAnhangBytes / (1024 * 1024)} MB.", isError = true)
-            } catch (error: Exception) {
-                push(false, "Datei nicht übernommen: ${error.message ?: error::class.simpleName}", isError = true)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: AttachmentTooLargeException) {
+                if (targetEpoch == selectedEpoch) push(false, "Datei zu groß. Erlaubt sind 20 MB je Datei.", isError = true)
+            } catch (_: Exception) {
+                if (targetEpoch == selectedEpoch) push(false, "Datei konnte nicht übernommen werden.", isError = true)
+            } finally {
+                --attachmentReads
             }
         }
     }
@@ -419,36 +508,18 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         anhaengsel.remove(name)
     }
 
-    /** Laedt die Anhaengsel ins Zielprojekt und gibt die Rohadressen zurueck. */
-    private suspend fun ladeAnhaengselHoch(): List<String> {
-        if (anhaengsel.isEmpty()) return emptyList()
-        val projekt = Projects.findBySlug(settings.project)
-        val repo = projekt?.let { "${settings.controlOwner}/${it.targetShort}" } ?: settings.targetRepo
-        val api = GitHubApi { settings.token }
-        val adressen = mutableListOf<String>()
-        val erfolgreich = mutableListOf<String>()
-        val stempel = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
-        for (name in anhaengsel.toList()) {
-            val bytes = anhaengselDaten[name] ?: continue
-            val sicher = name.replace(Regex("[^A-Za-z0-9._-]"), "-").take(60).ifBlank { "datei" }
-            val pfad = "docs/openhands/assets/$stempel-$sicher"
-            try {
-                statusText = "Datei wird hochgeladen: $name"
-                val adresse = api.uploadAsset(repo, pfad, bytes, "anhang: $sicher")
-                adressen.add(adresse)
-                erfolgreich.add(name)
-                push(false, "Datei abgelegt: $adresse")
-            } catch (error: GitHubApi.ApiException) {
-                push(false, "Datei $name nicht hochgeladen: ${error.message}", isError = true)
-            }
+    private suspend fun uploadAttachments(api: GitHubApi, repo: String, attachments: Map<String, ByteArray>): List<String> {
+        if (attachments.isEmpty()) return emptyList()
+        val branch = "dot-attachments-" + java.util.UUID.randomUUID().toString().replace("-", "")
+        statusText = "Öffentlicher Ablagezweig wird geprüft"
+        api.createPublicAttachmentBranch(repo, branch)
+        push(false, "Bestätigte Dateien werden auf $repo im separaten Ablagezweig $branch bereitgestellt.")
+        return attachments.entries.mapIndexed { index, (name, bytes) ->
+            val safe = DevelopmentAttachment.safeName(name)
+                ?: throw IllegalArgumentException("Dateiname nicht erlaubt")
+            statusText = "Anhang ${index + 1} von ${attachments.size} wird hochgeladen"
+            api.uploadAsset(repo, "docs/openhands/assets/${index + 1}-$safe", bytes, "dot: Auftragsanhang", branch)
         }
-        // Nur erfolgreich hochgeladene Dateien entfernen. Fehlgeschlagene
-        // Anhaenge bleiben fuer einen erneuten Versuch erhalten.
-        erfolgreich.forEach { name ->
-            anhaengselDaten.remove(name)
-            anhaengsel.remove(name)
-        }
-        return adressen
     }
 
     fun stop() {
@@ -459,10 +530,13 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun mergePr(number: Int) {
+        val repo = prScopes[number]?.takeIf { it == currentTargetRepo } ?: return
+        if (busy) return
+        val token = settings.token
         viewModelScope.launch {
             try {
                 statusText = "Merge PR #$number"
-                val result = GitHubApi { settings.token }.mergePullRequest(settings.targetRepo, number)
+                val result = GitHubApi { token }.mergePullRequest(repo, number)
                 push(false, "PR #$number: $result")
             } catch (error: GitHubApi.ApiException) {
                 push(false, "Merge fehlgeschlagen: ${error.message}", isError = true)
@@ -472,9 +546,17 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    private fun handle(event: AutonomyEngine.Event) {
+    private fun handle(event: AutonomyEngine.Event, targetRepo: String) {
         when (event) {
             is AutonomyEngine.Event.Info -> push(false, event.text)
+            is AutonomyEngine.Event.Workflow -> {
+                val scope = liveWorkflow?.takeIf { it.projectRepo == targetRepo } ?: return
+                liveWorkflow = scope.copy(
+                    runId = event.id, state = event.status, conclusion = event.conclusion,
+                    jobs = event.jobs.orEmpty(), stepsAvailable = !event.jobs.isNullOrEmpty(),
+                )
+                runUrl = WorkspaceLinks.run(scope.controlRepo, event.id)
+            }
             is AutonomyEngine.Event.StepUpdate -> {
                 statusText = event.step
                 event.runUrl?.let { runUrl = it }
@@ -482,6 +564,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             }
             is AutonomyEngine.Event.PullFound -> {
                 statusText = "PR #${event.number} gefunden"
+                prScopes[event.number] = targetRepo
                 push(
                     false,
                     "Draft-PR #${event.number} erstellt${event.changedFiles?.let { " mit $it geänderten Dateien" }.orEmpty()}.",
@@ -492,6 +575,9 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             is AutonomyEngine.Event.Failure -> {
                 lastFailed = true
                 statusText = "Abgebrochen"
+                liveWorkflow = liveWorkflow?.let { row ->
+                    if (row.conclusion == null) row.copy(state = "Auftrag nicht bestätigt oder Verfolgung beendet") else row
+                }
                 event.runUrl?.let { runUrl = it }
                 push(false, event.text, url = event.runUrl, isError = true)
             }

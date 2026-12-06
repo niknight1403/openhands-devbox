@@ -36,8 +36,7 @@ In der App in den Einstellungen einen Fine-grained Token (Actions, Contents, Pul
 
 Der Autonom-Modus ist eine bewusste Entscheidung: Ohne ihn bleibt jeder Lauf als Draft-PR zur Prüfung liegen. Erst der Schalter **Autonom** mergebarer PRs macht aus dem Chat einen durchlaufenden Auftrag; mit **Folgedurchläufen** prüft ein weiterer Lauf das Ergebnis und schließt Lücken.
 
-In der App hängen **Datei, Fotos und Videos** direkt am Auftrag: die App lädt sie ins
-Zielprojekt hoch und gibt die Adressen mit.
+In der App hängen **Dateien, Fotos und Videos** direkt am Auftrag: erst nach Bestätigung werden sie auf einem separaten öffentlichen Ablagezweig bereitgestellt, nicht auf `main`. Private Repos werden für diesen Upload nicht verwendet.
 
 ## Projektgedächtnis, Dateien und freie Werkzeuge
 

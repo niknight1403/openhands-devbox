@@ -47,7 +47,7 @@ Dateitypen (Bilder, Videos, Audio, PDF, ZIP, Text). Dateinamen werden bereinigt,
 Namenskollisionen weichen auf `name-2.png` aus.
 
 In der Android-App lassen sich Fotos, Videos und Dateien direkt aus dem Chat
-anhängen: die App lädt sie ins Zielprojekt hoch und übergibt die Adressen.
+anhängen. Nach ausdrücklicher Bestätigung setzt die App einen separaten öffentlichen Ablagezweig im freigegebenen Zielprojekt ein. Keine vertraulichen Dateien. [Details zum Android-Chat](ANDROID-APP.md#swarm-deck-projektanalyse-und-anhänge).
 
 ## Freie Werkzeuge
 
