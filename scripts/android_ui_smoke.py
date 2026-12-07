@@ -56,6 +56,9 @@ def smoke(adb_path: str, port: str, serial: str, log_dir: Path) -> None:
     find("01_swarm_home", "Swarm-Deck")
     tap("02_dot_tab", "Dot-Chat")
     find("03_chat", "Chat")
+    find("03_studio", "Dot Studio")
+    with (log_dir / "dot-studio.png").open("wb") as screenshot:
+        subprocess.run((*adb, "exec-out", "screencap", "-p"), stdout=screenshot, timeout=24, check=True)
     tap("03_workspace", "Workspace")
     tap("04_project_loader", "Projekt laden")
     find("05_load_repo_screen", "Laden und analysieren")
