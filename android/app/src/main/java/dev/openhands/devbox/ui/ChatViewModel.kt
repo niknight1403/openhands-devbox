@@ -129,7 +129,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         if (!settings.isValid()) {
             push(
                 fromUser = false,
-                text = "Willkommen. Hinterlegen Sie in den Einstellungen einen GitHub-Token mit Actions- und Pull-Request-Rechten. Danach genügt eine Chat-Eingabe, um einen vollständigen Entwicklungsdurchlauf zu starten.",
+                text = "Öffne den Workspace, um ein lokales Projekt anzulegen oder ein GitHub-Projekt zu laden. Für Entwicklungsaufträge verbindest du GitHub in den Einstellungen.",
             )
         } else {
             push(false, "Bereit. Beschreiben Sie im Chat, was gebaut oder repariert werden soll.")

@@ -28,11 +28,11 @@ import dev.openhands.devbox.data.Projects
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun DotProjectLoader(current: String, busy: Boolean, onLoad: (String) -> Unit, onBack: () -> Unit) {
+internal fun DotProjectLoader(current: String, busy: Boolean, onLocal: () -> Unit, onLoad: (String) -> Unit, onBack: () -> Unit) {
     var value by rememberSaveable(current) { mutableStateOf(current) }
     val valid = DevelopmentScope.inputRepository(value)
     Scaffold(topBar = {
-        TopAppBar(title = { Text("Repository laden") }, navigationIcon = {
+        TopAppBar(title = { Text("Projekte") }, navigationIcon = {
             TextButton(onClick = onBack) { Text("Chat") }
         })
     }) { insets ->
@@ -40,7 +40,8 @@ internal fun DotProjectLoader(current: String, busy: Boolean, onLoad: (String) -
             Modifier.fillMaxSize().padding(insets).verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text("Projekt in Dot öffnen", style = MaterialTheme.typography.headlineSmall)
+            Button(onClick = onLocal, modifier = Modifier.fillMaxWidth()) { Text("Lokale Projekte öffnen") }
+            Text("GitHub-Projekt öffnen", style = MaterialTheme.typography.headlineSmall)
             Text("Dot liest GitHub-Metadaten und Dateinamen der obersten Ebene. Dabei wird nichts ausgeführt oder geändert.")
             OutlinedTextField(
                 value = value, onValueChange = { value = it.take(240) },
