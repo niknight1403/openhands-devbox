@@ -15,7 +15,9 @@ ANDROID_AVD_HOME=$(mktemp -d)
 export ANDROID_ADB_SERVER_PORT=5038
 avd=devbox-smoke
 serial=emulator-5556
-image='system-images;android-34;google_apis;x86_64'
+# AOSP exercises the same APK and WebView without the unrelated GMS FontsProvider.
+# Google API images remain available for an explicit compatibility run.
+image=${ANDROID_SMOKE_IMAGE:-system-images;android-34;default;x86_64}
 manager="$sdk/cmdline-tools/latest/bin/sdkmanager"
 avd_manager="$sdk/cmdline-tools/latest/bin/avdmanager"
 if [[ ! -x "$manager" ]]; then
@@ -39,7 +41,7 @@ cleanup() {
   "$adb" -P "$ANDROID_ADB_SERVER_PORT" kill-server >/dev/null 2>&1 || true
 }
 trap cleanup EXIT
-args=(-memory 2048 -avd "$avd" -port 5556 -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -camera-back none)
+args=(-memory 3072 -avd "$avd" -port 5556 -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -camera-back none)
 if [[ -r /dev/kvm && -w /dev/kvm ]] && "$emu" -accel-check > "$logs/accel.txt" 2>&1; then
   args+=(-accel on)
   echo 'Emulator: KVM acceleration'
