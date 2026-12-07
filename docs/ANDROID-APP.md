@@ -82,9 +82,12 @@ bash scripts/setup_android_sdk.sh
 ```
 
 Es installiert bei Bedarf JDK 17, die Android Command-Line-Tools, `platform-tools`,
-`platforms;android-34` und `build-tools;34.0.0`, akzeptiert die SDK-Lizenzen und schreibt
-`sdk.dir` in die git-ignorierte `android/local.properties`, damit Gradle das SDK auch ohne
-`ANDROID_HOME` findet. Ein Emulator-Smoke-Test braucht zusaetzlich `/dev/kvm` und laeuft
+`platforms;android-34` und `build-tools;34.0.0`. SDK-Lizenzen werden interaktiv bestaetigt.
+Das Skript ergaenzt `sdk.dir` in der git-ignorierten `android/local.properties`, ohne andere
+Eintraege zu ueberschreiben. Vorhandene SDK-Verzeichnisse und Befehle bleiben erhalten.
+Globale Symlinks sind nur mit `ANDROID_SDK_LINK_GLOBAL=1` aktiviert.
+`sdk-setup/setup_android_sdk.sh` delegiert an dasselbe Skript. Damit findet Gradle das SDK
+auch ohne `ANDROID_HOME`. Ein Emulator-Smoke-Test braucht zusaetzlich `/dev/kvm` und laeuft
 nur auf einem Host mit Virtualisierung (`scripts/android_emulator_smoke.sh`).
 
 ## Aufbau
