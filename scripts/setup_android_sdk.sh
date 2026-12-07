@@ -27,30 +27,31 @@ if [ ! -x "$JDK_HOME/bin/java" ]; then
     log "apt-get nicht gefunden. Bitte JDK 17 bereitstellen und JAVA_HOME setzen." >&2
     exit 2
   fi
-  # Manche Sandboxen sperren Port 80; Debian-Quellen laufen auch ueber HTTPS.
-  for datei in /etc/apt/sources.list /etc/apt/sources.list.d/*.list /etc/apt/sources.list.d/*.sources; do
-    [ -f "$datei" ] || continue
-    als_root sed -i \
-      's|http://deb.debian.org|https://deb.debian.org|g; s|http://security.debian.org|https://security.debian.org|g' \
-      "$datei"
-  done
   als_root apt-get update -qq
   als_root apt-get install -y -qq openjdk-17-jdk-headless unzip curl
+fi
+if ! "$JDK_HOME/bin/java" -version 2>&1 | grep -Eq 'version "17[."]'; then
+  log "JAVA_HOME muss auf JDK 17 zeigen." >&2
+  exit 2
 fi
 export JAVA_HOME="$JDK_HOME"
 
 # 2. Command-Line-Tools
 if [ ! -x "$SDKMANAGER" ]; then
   log "Android Command-Line-Tools fehlen, lade sie nach $SDK_DIR ..."
+  if [ -e "$SDK_DIR/cmdline-tools/latest" ] || [ -L "$SDK_DIR/cmdline-tools/latest" ]; then
+    log "Unvollstaendige SDK-Installation unter $SDK_DIR/cmdline-tools/latest; bitte manuell pruefen." >&2
+    exit 3
+  fi
   arbeit="$(mktemp -d)"
-  curl -sSL -o "$arbeit/cmdtools.zip" \
+  trap 'rm -rf -- "$arbeit"' EXIT
+  curl --fail --silent --show-error --location -o "$arbeit/cmdtools.zip" \
     "https://dl.google.com/android/repository/commandlinetools-linux-${CMDLINE_TOOLS_VERSION}_latest.zip"
   unzip -q -o "$arbeit/cmdtools.zip" -d "$arbeit/entpackt"
   mkdir -p "$SDK_DIR/cmdline-tools"
-  python3 -c 'import shutil,sys; shutil.rmtree(sys.argv[1], ignore_errors=True)' \
-    "$SDK_DIR/cmdline-tools/latest"
   mv "$arbeit/entpackt/cmdline-tools" "$SDK_DIR/cmdline-tools/latest"
-  python3 -c 'import shutil,sys; shutil.rmtree(sys.argv[1], ignore_errors=True)' "$arbeit"
+  rm -rf -- "$arbeit"
+  trap - EXIT
 fi
 
 export ANDROID_HOME="$SDK_DIR"
@@ -58,31 +59,38 @@ export ANDROID_SDK_ROOT="$SDK_DIR"
 export PATH="$SDK_DIR/cmdline-tools/latest/bin:$SDK_DIR/platform-tools:$PATH"
 
 # 3. Lizenzen und Pakete
-set +o pipefail
-yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
-set -o pipefail
+"$SDKMANAGER" --licenses
 "$SDKMANAGER" --install "${PACKAGES[@]}" >/dev/null
 log "Installiert: $(printf '%s ' "${PACKAGES[@]}")"
 
 # 4. Gradle findet das SDK auch ohne Umgebungsvariablen
 PROP="$ROOT/android/local.properties"
-if [ ! -f "$PROP" ] || ! grep -q '^sdk.dir=' "$PROP"; then
-  printf 'sdk.dir=%s\n' "$SDK_DIR" > "$PROP"
+if [ ! -f "$PROP" ] || ! grep -q '^sdk\.dir=' "$PROP"; then
+  printf '\nsdk.dir=%s\n' "$SDK_DIR" >> "$PROP"
   log "android/local.properties geschrieben (sdk.dir=$SDK_DIR)."
 else
-  log "android/local.properties bleibt unveraendert ($(grep '^sdk.dir=' "$PROP"))."
+  log "android/local.properties bleibt unveraendert ($(grep '^sdk\.dir=' "$PROP"))."
 fi
 
-# 5. In Shells ohne Profil erreichbar machen, wenn erlaubt
-if [ -d /usr/local/bin ] && [ -w /usr/local/bin ]; then
+# 5. Globale Symlinks nur explizit und ohne Ueberschreiben vorhandener Befehle.
+link_tool() {
+  local source="$1" target="$2"
+  [ -x "$source" ] || return 0
+  if [ -e "$target" ] || [ -L "$target" ]; then
+    log "Vorhandener Befehl bleibt unveraendert: $target"
+    return 0
+  fi
+  ln -s "$source" "$target"
+}
+if [ "${ANDROID_SDK_LINK_GLOBAL:-0}" = 1 ] && [ -d /usr/local/bin ] && [ -w /usr/local/bin ]; then
   for werkzeug in sdkmanager avdmanager; do
-    ln -sfn "$SDK_DIR/cmdline-tools/latest/bin/$werkzeug" "/usr/local/bin/$werkzeug"
+    link_tool "$SDK_DIR/cmdline-tools/latest/bin/$werkzeug" "/usr/local/bin/$werkzeug"
   done
   for werkzeug in adb fastboot; do
-    ln -sfn "$SDK_DIR/platform-tools/$werkzeug" "/usr/local/bin/$werkzeug"
+    link_tool "$SDK_DIR/platform-tools/$werkzeug" "/usr/local/bin/$werkzeug"
   done
   for werkzeug in aapt2 apksigner zipalign d8; do
-    ln -sfn "$SDK_DIR/build-tools/34.0.0/$werkzeug" "/usr/local/bin/$werkzeug"
+    link_tool "$SDK_DIR/build-tools/34.0.0/$werkzeug" "/usr/local/bin/$werkzeug"
   done
 fi
 
