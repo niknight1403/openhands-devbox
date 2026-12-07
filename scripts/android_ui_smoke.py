@@ -55,7 +55,7 @@ def smoke(adb_path: str, port: str, serial: str, log_dir: Path) -> None:
         bounds = BOUNDS.fullmatch(node.get("bounds", ""))
         if bounds is None:
             print(call("logcat", "-d", "-b", "crash", "-t", "100"), flush=True)
-        raise AssertionError(f"{label}: missing tap bounds")
+            raise AssertionError(f"{label}: missing tap bounds")
         x1, y1, x2, y2 = map(int, bounds.groups())
         if x1 >= x2 or y1 >= y2:
             raise AssertionError(f"{label}: tap target is not visible")
