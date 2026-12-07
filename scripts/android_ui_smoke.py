@@ -37,6 +37,12 @@ def smoke(adb_path: str, port: str, serial: str, log_dir: Path) -> None:
             for node in root.iter("node"):
                 text = node.get("text", "")
                 content = node.get("content-desc", "")
+                bounds = BOUNDS.fullmatch(node.get("bounds", ""))
+                if not bounds:
+                    continue
+                left, top, right, bottom = map(int, bounds.groups())
+                if left >= right or top >= bottom:
+                    continue
                 if value in (text, content) or (allow_substring and value in text):
                     print(f"{label}: found {value}", flush=True)
                     return node
