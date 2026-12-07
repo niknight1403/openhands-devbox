@@ -1,0 +1,72 @@
+name: Live Agent Compatibility
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'scripts/openhands_cli_compat.py'
+      - '.github/workflows/openhands-task.yml'
+      - '.github/workflows/live-agent-compat.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: live-agent-compat-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  smoke:
+    # Never provide provider credentials to external fork code.
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install same OpenHands CLI as production
+        run: |
+          set -euo pipefail
+          curl -LsSf https://astral.sh/uv/install.sh | sh
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          export PATH="$HOME/.local/bin:$PATH"
+          uv tool install openhands --python 3.12 --with "authlib>=1.6.12,!=1.7.0"
+          OPENHANDS_SUPPRESS_BANNER=1 openhands --version
+      - name: Verify live free provider and actual agent file creation
+        env:
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          HUNTER_ALLOW_PAID: "0"
+          HUNTER_TIMEOUT: "12"
+          LLM_OFFLINE: ${{ vars.LLM_OFFLINE }}
+          OPENHANDS_SUPPRESS_BANNER: "1"
+          TTY_INTERACTIVE: "0"
+          LLM_NUM_RETRIES: "1"
+        run: |
+          set -euo pipefail
+          umask 077
+          route="$RUNNER_TEMP/compat-route.env"
+          work="$(mktemp -d)"
+          trap 'rm -f -- "$route" "$RUNNER_TEMP/compat-agent.log"; rm -rf -- "$work"' EXIT
+          python3 scripts/free_route_hunter.py --prefer groq,gemini --max-per-provider 2 \
+            --env-file "$route" --shell-export
+          . "$route"
+          case "${LLM_ROUTE_PROVIDER:-}" in
+            groq|gemini) ;;
+            *) echo "::error::No verified Groq/Gemini route; compatibility smoke cannot be accepted."; exit 1 ;;
+          esac
+          unset GROQ_API_KEY GEMINI_API_KEY
+          cd "$work"
+          git init -q
+          nonce="$(python3 -c 'import secrets; print(secrets.token_hex(16))')"
+          prompt="Create a file named live-proof.txt in the current directory using your file editing or terminal tool. Its entire content must be exactly this string, optionally followed by one newline: $nonce . Do not change any other files. Then finish."
+          if ! timeout --signal=TERM --kill-after=10s 180s \
+            "$(uv tool dir)/openhands/bin/python" "$GITHUB_WORKSPACE/scripts/openhands_cli_compat.py" \
+            --headless --override-with-envs -t "$prompt" >"$RUNNER_TEMP/compat-agent.log" 2>&1; then
+            echo "::error::Live OpenHands CLI failed; raw provider logs are not published."
+            exit 1
+          fi
+          test -f live-proof.txt
+          test "$(cat live-proof.txt)" = "$nonce"
+          echo "Verified: actual OpenHands agent created the expected file via ${LLM_ROUTE_PROVIDER}."
