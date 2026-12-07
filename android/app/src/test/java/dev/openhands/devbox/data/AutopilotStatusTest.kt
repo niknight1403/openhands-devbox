@@ -10,6 +10,12 @@ class AutopilotStatusTest {
     private val json = Json { ignoreUnknownKeys = true }
 
     @Test
+    fun oldReportsHaveUnknownRuntime() {
+        val report = json.decodeFromString(AutopilotStatus.serializer(), "{}")
+        assertEquals(null, report.runtime)
+    }
+
+    @Test
     fun decodesRouteToolAndSkillPackReadiness() {
         val report = json.decodeFromString(
             AutopilotStatus.serializer(),
@@ -18,6 +24,7 @@ class AutopilotStatusTest {
                   "generated_at": "2026-11-23T12:00:00+00:00",
                   "mode": "cloud",
                   "tool_probe": true,
+                  "runtime": {"python_present": true, "git_present": false, "webtools_present": true, "skills_present": 6},
                   "routes": [
                     {"provider": "OpenRouter", "model": "model-a", "chat_ok": true, "tools_ok": true, "latency_ms": 240},
                     {"provider": "Fallback", "model": "model-b", "chat_ok": true, "tools_ok": false, "latency_ms": 510}
@@ -35,6 +42,10 @@ class AutopilotStatusTest {
 
         assertEquals("2026-11-23T12:00:00+00:00", report.generatedAt)
         assertTrue(report.toolProbe == true)
+        assertTrue(report.runtime?.pythonPresent == true)
+        assertFalse(report.runtime?.gitPresent == true)
+        assertTrue(report.runtime?.webtoolsPresent == true)
+        assertEquals(6, report.runtime?.skillsPresent)
         assertEquals("OpenRouter", report.best?.provider)
         assertTrue(report.best?.toolsOk == true)
         assertEquals(2, report.routes.size)

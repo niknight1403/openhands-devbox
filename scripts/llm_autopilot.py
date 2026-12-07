@@ -29,6 +29,7 @@ import argparse
 import json
 import os
 import re
+import shutil
 import sys
 import time
 import urllib.error
@@ -531,6 +532,24 @@ def load_packs(path: str, warnings: list[str]) -> list[dict]:
         return []
 
 
+def runtime_inventory(root: Path) -> dict:
+    """Inventar des aktuellen Runners; die Funktion der Werkzeuge wird nicht geprüft."""
+    skills_dir = root / ".agents" / "skills"
+    try:
+        skills_present = sum(
+            1 for skill in skills_dir.iterdir()
+            if skill.is_dir() and (skill / "SKILL.md").is_file()
+        )
+    except OSError:
+        skills_present = None
+    return {
+        "python_present": bool(sys.executable and os.path.isfile(sys.executable) and os.access(sys.executable, os.X_OK)),
+        "git_present": shutil.which("git") is not None,
+        "webtools_present": (root / "scripts" / "webtools.py").is_file(),
+        "skills_present": skills_present,
+    }
+
+
 def summary_markdown(status: dict) -> str:
     lines = ["### LLM-Autopilot", ""]
     best = status.get("best")
@@ -577,6 +596,7 @@ def run(
     status: dict = {
         "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "mode": "local" if local_llm_router.offline_requested(env) else "cloud",
+        "runtime": runtime_inventory(Path(__file__).resolve().parent.parent),
         "packs": pack_reports,
         "routes": [],
         "best": None,

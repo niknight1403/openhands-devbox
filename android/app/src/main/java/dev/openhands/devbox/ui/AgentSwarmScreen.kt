@@ -166,20 +166,41 @@ fun AgentSwarmScreen(
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Werkzeuge & Fähigkeiten", style = MaterialTheme.typography.titleMedium)
+                    val runtime = autopilotStatus?.runtime
+                    Text(
+                        "Bestand beim letzten Autopilot-Lauf auf dessen Runner. Er prüft weder die Funktion noch die Umgebung des späteren Agentenlaufs.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                     ReadinessRow(
                         "Web-Recherche",
-                        "control/scripts/webtools.py enthält Suche und Seitentext; die Live-Erreichbarkeit wird separat geprüft.",
+                        when (runtime?.webtoolsPresent) {
+                            true -> "scripts/webtools.py im Steuer-Repository gefunden; Erreichbarkeit nicht geprüft."
+                            false -> "scripts/webtools.py im Steuer-Repository nicht gefunden."
+                            null -> "Kein Bestandsbericht vorhanden; Autopilot erneut prüfen."
+                        },
                         ready = null,
                     )
                     ReadinessRow(
                         "Lokale Agent-Skills",
-                        "Kuratiertes Entwicklungs-, Qualitäts/Sicherheits-, UI- und Integrations-Pack wird im Agentenlauf übernommen; hier nicht live geprüft.",
+                        when {
+                            runtime == null -> "Kein Bestandsbericht vorhanden; Autopilot erneut prüfen."
+                            runtime.skillsPresent == null -> "Skill-Verzeichnis nicht vorhanden oder nicht lesbar; Bestand unbekannt."
+                            else -> "${runtime.skillsPresent} SKILL.md-Dateien im Steuer-Repository gefunden; Inhalt und Übernahme nicht geprüft."
+                        },
                         ready = null,
                     )
+                    if (runtime != null) {
+                        ReadinessRow(
+                            "Laufzeitwerkzeuge",
+                            "Python: ${presenceLabel(runtime.pythonPresent)} · Git: ${presenceLabel(runtime.gitPresent)}. Funktion nicht geprüft.",
+                            ready = null,
+                        )
+                    }
                     val externalPackSummary = when {
                         autopilotStatus == null -> "Noch kein Autopilot-Bericht für externe Packs."
                         autopilotStatus.packs.isEmpty() -> "Kein externes Pack im letzten Bericht konfiguriert."
-                        else -> "${autopilotStatus.packs.count { it.ok }} von ${autopilotStatus.packs.size} externen Packs strukturell validiert; nicht automatisch installiert."
+                        else -> "${autopilotStatus.packs.count { it.ok }} von ${autopilotStatus.packs.size} externen Packs strukturell validiert; Details je Pack unten."
                     }
                     ReadinessRow("Externe Skill-Packs", externalPackSummary, ready = null)
                     autopilotStatus?.packs.orEmpty().forEach { pack ->
@@ -252,6 +273,12 @@ fun AgentSwarmScreen(
             Spacer(Modifier.height(8.dp))
         }
     }
+}
+
+private fun presenceLabel(present: Boolean?): String = when (present) {
+    true -> "gefunden"
+    false -> "nicht gefunden"
+    null -> "unbekannt"
 }
 
 @Composable

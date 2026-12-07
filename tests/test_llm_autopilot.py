@@ -362,6 +362,29 @@ class PackTests(unittest.TestCase):
         self.assertIn("nicht abrufbar", report["reason"])
 
 
+class RuntimeInventoryTests(unittest.TestCase):
+    def test_reports_presence_without_running_tools(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = autopilot.Path(folder)
+            (root / "scripts").mkdir()
+            (root / "scripts" / "webtools.py").write_text("", encoding="utf-8")
+            (root / ".agents" / "skills" / "example").mkdir(parents=True)
+            (root / ".agents" / "skills" / "example" / "SKILL.md").write_text("", encoding="utf-8")
+            (root / ".agents" / "skills" / "missing").mkdir()
+            with mock.patch.object(autopilot.shutil, "which", return_value=None):
+                report = autopilot.runtime_inventory(root)
+        self.assertTrue(report["python_present"])
+        self.assertFalse(report["git_present"])
+        self.assertTrue(report["webtools_present"])
+        self.assertEqual(report["skills_present"], 1)
+
+    def test_missing_repository_files_are_not_reported_as_present(self):
+        with tempfile.TemporaryDirectory() as folder:
+            report = autopilot.runtime_inventory(autopilot.Path(folder))
+        self.assertFalse(report["webtools_present"])
+        self.assertIsNone(report["skills_present"])
+
+
 class RunTests(unittest.TestCase):
     def setUp(self):
         self.listing = [{"type": "dir", "name": "frontend"}]
@@ -384,6 +407,7 @@ class RunTests(unittest.TestCase):
         self.assertTrue(status["best"]["tools_ok"])
         self.assertNotIn("geheimer-schluessel", json.dumps(status))
         self.assertIn("generated_at", status)
+        self.assertEqual(set(status["runtime"]), {"python_present", "git_present", "webtools_present", "skills_present"})
 
     def test_no_route_reachable_gives_empty_best(self):
         post = post_factory({})

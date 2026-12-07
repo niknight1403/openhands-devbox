@@ -51,7 +51,16 @@ data class AutopilotStatus(
     val routes: List<AutopilotRoute> = emptyList(),
     val best: AutopilotRoute? = null,
     @SerialName("tool_probe") val toolProbe: Boolean? = null,
+    val runtime: AutopilotRuntime? = null,
     val warnings: List<String> = emptyList(),
+)
+
+@Serializable
+data class AutopilotRuntime(
+    @SerialName("python_present") val pythonPresent: Boolean? = null,
+    @SerialName("git_present") val gitPresent: Boolean? = null,
+    @SerialName("webtools_present") val webtoolsPresent: Boolean? = null,
+    @SerialName("skills_present") val skillsPresent: Int? = null,
 )
 
 @Serializable

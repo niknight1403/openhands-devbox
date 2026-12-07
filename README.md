@@ -20,7 +20,7 @@ Vor jedem Lauf jagt der **Free Route Hunter** (`scripts/free_route_hunter.py`) e
 
 ## Autopilot: dauerhaft funktionsfähige Routen
 
-Der **LLM Autopilot** (`.github/workflows/llm-autopilot.yml`) läuft alle sechs Stunden und prüft jede erreichbare Route mit zwei echten Aufrufen: einer beantwortet einen Mini-Prompt, der zweite verlangt einen Werkzeugaufruf. Nur eine bestätigte `tool_calls`-Antwort gilt als Werkzeugroute. Das Ergebnis steht als Artefakt und auf dem Branch `autopilot/status`; der Agentenlauf lädt diesen Status vorab und prüft bestätigte Routen zuerst.
+Der **LLM Autopilot** (`.github/workflows/llm-autopilot.yml`) läuft alle sechs Stunden und prüft jede erreichbare Route mit zwei echten Aufrufen: einer beantwortet einen Mini-Prompt, der zweite verlangt einen Werkzeugaufruf. Nur eine bestätigte `tool_calls`-Antwort gilt als Werkzeugroute. Das Ergebnis steht als Artefakt und auf dem Branch `autopilot/status`; der Agentenlauf lädt diesen Status vorab und prüft bestätigte Routen zuerst. Der Bericht enthält außerdem ein Bestandsinventar für Python, Git, das Webtool und lokale Skills auf dem Autopilot-Runner. Das Inventar prüft weder deren Funktion noch die Verfügbarkeit im späteren Agentenlauf.
 
 Weitere Routen kommen ohne Codeänderung dazu: lokal in `config/route-catalog.json` oder entfernt über die Repository-Variable `AUTOPILOT_CATALOG_URLS`. Plugin-Packs im AgentSkills-Format werden aus `config/plugin-packs.json` geprüft und bei `mode: install` in das Zielprojekt kopiert. Fällt eine Route mitten im Lauf aus, jagt der Workflow eine Ersatzroute (bis zu zwei Versuche) statt abzubrechen. Details und Stellschrauben: [LLM-Autopilot](docs/LLM-AUTOPILOT.md).
 
