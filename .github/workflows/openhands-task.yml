@@ -331,12 +331,18 @@ jobs:
         run: python3 -m unittest discover -s tests -p 'test_*.py' -v
 
       - name: OpenHands CLI installieren
+        # openhands-sdk 1.21.0 importiert authlib (openhands/sdk/llm/auth/openai.py),
+        # deklariert es aber nicht als Abhaengigkeit. Ohne --with stirbt der Lauf hier
+        # mit ModuleNotFoundError: No module named 'authlib' (Lauf 47827191561).
+        # Die Version folgt der Vorgabe aus openhands-ai; --with entfaellt, sobald
+        # openhands-sdk authlib selbst mitbringt.
         run: |
+          set -euo pipefail
           curl -LsSf https://astral.sh/uv/install.sh | sh
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
           export PATH="$HOME/.local/bin:$PATH"
-          uv tool install openhands --python 3.12
-          openhands --version
+          uv tool install openhands --python 3.12 --with "authlib>=1.6.12,!=1.7.0"
+          OPENHANDS_SUPPRESS_BANNER=1 openhands --version
 
       - name: Plugin-Packs laut Autopilot-Konfiguration übernehmen
         continue-on-error: true
