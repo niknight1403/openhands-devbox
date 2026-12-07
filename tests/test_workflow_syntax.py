@@ -58,6 +58,34 @@ class ShellSyntaxTest(unittest.TestCase):
         self.assertTrue(any("GITHUB_STEP_SUMMARY" in z for z in geschlossen))
 
 
+class CliInstallationTest(unittest.TestCase):
+    """Der CLI-Start ist schon einmal an einer fehlenden Abhaengigkeit gescheitert.
+
+    openhands-sdk importiert authlib, deklariert es aber nicht; ohne --with
+    endet der Lauf in 'OpenHands CLI installieren' mit ModuleNotFoundError.
+    """
+
+    def _schritt(self):
+        daten = yaml.safe_load(
+            (WURZEL / ".github" / "workflows" / "openhands-task.yml").read_text(encoding="utf-8")
+        )
+        for _job, schritt in schritte(daten):
+            if schritt.get("name") == "OpenHands CLI installieren":
+                return schritt
+        self.fail("Schritt 'OpenHands CLI installieren' fehlt")
+
+    def test_cli_bekommt_authlib_mit(self):
+        run = self._schritt()["run"]
+        self.assertIn("uv tool install openhands", run)
+        self.assertIn("--with", run)
+        self.assertIn("authlib", run)
+
+    def test_cli_start_wird_geprueft(self):
+        run = self._schritt()["run"]
+        self.assertIn("openhands --version", run)
+        self.assertIn("set -euo pipefail", run, "ohne pipefail laeuft ein Fehler weiter")
+
+
 class RoutenformatTest(unittest.TestCase):
     def test_anbieter_mit_doppelpunkt_wird_erkannt(self):
         ziele = hunter.forced_candidates("cerebras:gpt-oss-120b")

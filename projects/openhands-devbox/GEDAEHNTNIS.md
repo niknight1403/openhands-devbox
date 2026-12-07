@@ -37,12 +37,14 @@ alles andere ist bewusst knapp gehalten, damit es gelesen wird.
 - Ein Android-Build ist in der aktuellen Sandbox ohne Android-SDK nicht möglich.
 - Provider-Modell-IDs ändern sich; Cerebras und Groq verwenden deshalb aktualisierte Fallbacks, eigene Listen können über `HUNTER_MODELS_<ANBIETER>` gesetzt werden.
 - Lauf 44008918185 scheiterte im OpenHands-Superagenten an Provider-Rate-Limits beziehungsweise nicht mehr verfügbaren Modell-IDs, nicht an einem Devbox-Codefehler.
+- `openhands-sdk` 1.21.0 importiert `authlib`, deklariert es aber nicht; `uv tool install openhands` scheitert deshalb beim Start mit `ModuleNotFoundError`. Behoben mit `--with "authlib>=1.6.12,!=1.7.0"` (Lauf 47827191561, lokal bis `openhands --version` 1.16.0 geprüft).
 
 ## Wiederhole nicht
 
 - Nicht erneut behaupten, dass die Python-Tests wegen fehlendem PyYAML blockiert sind.
 - Nicht erneut versuchen, den Android-Build ohne `ANDROID_HOME` oder `sdk.dir` zu starten.
 - Nicht dieselben veralteten Cerebras- oder Groq-Modell-IDs als Fallback verwenden.
+- Nicht erneut `uv tool install openhands` ohne `--with authlib` versuchen; der CLI-Start bricht sonst vor dem ersten Modellaufruf ab.
 
 ## Offene Punkte
 
