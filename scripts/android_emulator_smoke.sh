@@ -39,7 +39,7 @@ cleanup() {
   "$adb" -P "$ANDROID_ADB_SERVER_PORT" kill-server >/dev/null 2>&1 || true
 }
 trap cleanup EXIT
-args=(-avd "$avd" -port 5556 -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -camera-back none)
+args=(-memory 2048 -avd "$avd" -port 5556 -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -camera-back none)
 if [[ -r /dev/kvm && -w /dev/kvm ]] && "$emu" -accel-check > "$logs/accel.txt" 2>&1; then
   args+=(-accel on)
   echo 'Emulator: KVM acceleration'

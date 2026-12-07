@@ -43,7 +43,7 @@ fun SettingsScreen(
     settings: Settings,
     connectionCheck: String?,
     onSave: (Settings) -> Unit,
-    onTest: () -> Unit,
+    onTest: (Settings) -> Unit,
     onBack: () -> Unit,
 ) {
     var token by remember(settings.token) { mutableStateOf(settings.token) }
@@ -76,12 +76,19 @@ fun SettingsScreen(
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text("Zugang", style = MaterialTheme.typography.titleMedium)
+            Text("Ohne GitHub starten", style = MaterialTheme.typography.titleMedium)
+            Text("Dot-Chat → Workspace → Projekt laden → Lokale Projekte öffnen. Für lokale Webseiten mit Editor und Vorschau brauchst du kein Konto. Öffentliche GitHub-Projekte kannst du ohne Token analysieren.")
+            Text("GitHub für Entwicklungsaufträge", style = MaterialTheme.typography.titleMedium)
             Text(
                 "Fine-grained Token mit Zugriff auf Steuer- und Zielrepository. Benötigte Rechte: Actions (read/write), Contents (read/write), Pull requests (read/write). Der Token wird verschlüsselt auf dem Gerät gespeichert.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
+            TextButton(onClick = { uriHandler.openUri("https://github.com/settings/personal-access-tokens/new") }) {
+                Text("Token bei GitHub erstellen")
+            }
+            Text("Wähle die benötigten Repositories und ein Ablaufdatum. Trage den Token hier ein und tippe auf „Token prüfen“. Bei HTTP 401 erneuere den Token. Das Steuer-Repository enthält den Workflow, das Ziel-Repository dein Projekt.")
             OutlinedTextField(
                 value = token,
                 onValueChange = { token = it },
@@ -94,7 +101,7 @@ fun SettingsScreen(
                 OutlinedButton(
                     enabled = validCanvas,
                     onClick = {
-                        onSave(
+                        onTest(
                             settings.copy(
                                 token = token.trim(),
                                 controlOwner = controlOwner.trim(),
@@ -111,7 +118,6 @@ fun SettingsScreen(
                                 maxIterations = maxIterations,
                             ),
                         )
-                        onTest()
                     },
                 ) { Text("Token prüfen") }
                 if (connectionCheck != null) {

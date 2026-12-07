@@ -117,7 +117,7 @@ private fun DevboxApp(viewModel: ChatViewModel = viewModel()) {
                     viewModel.updateSettings(updated)
                     screen = if (settingsBack == AppScreen.DotWorkspace) settingsBack else AppScreen.Chat
                 },
-                onTest = viewModel::testConnection,
+                onTest = { updated -> viewModel.updateSettings(updated); viewModel.testConnection() },
                 onBack = { screen = settingsBack },
             )
             AppScreen.AgentSwarm -> AgentSwarmScreen(
@@ -174,7 +174,9 @@ private fun DevboxApp(viewModel: ChatViewModel = viewModel()) {
                 projectLabel = viewModel.settings.project.ifBlank { "Projekt" },
                 onBack = { screen = previewBack },
             )
+            AppScreen.LocalProjects -> LocalProjectsScreen(onBack = { screen = AppScreen.ProjectLoader })
             AppScreen.ProjectLoader -> DotProjectLoader(
+                onLocal = { screen = AppScreen.LocalProjects },
                 current = viewModel.currentTargetRepo,
                 busy = viewModel.busy,
                 onLoad = { repo -> if (viewModel.loadProject(repo)) screen = AppScreen.Chat },
@@ -222,4 +224,4 @@ private fun DevboxApp(viewModel: ChatViewModel = viewModel()) {
     }
 }
 
-private enum class AppScreen { Dashboard, DotWorkspace, AgentSwarm, Chat, Workflow, Projects, ProjectLoader, LiveApp, Settings }
+private enum class AppScreen { Dashboard, DotWorkspace, AgentSwarm, Chat, Workflow, Projects, ProjectLoader, LocalProjects, LiveApp, Settings }
