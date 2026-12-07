@@ -538,7 +538,8 @@ jobs:
                 --retry-marker "$RUNNER_TEMP/openhands-local-snapshot-retry"; then
                 return 1
               fi
-              local cli=(openhands --headless --override-with-envs -t "$prompt")
+              # Use the installed CLI interpreter; normalize only unsupported cache options.
+              local cli=("$(uv tool dir)/openhands/bin/python" "$GITHUB_WORKSPACE/control/scripts/openhands_cli_compat.py" --headless --override-with-envs -t "$prompt")
               if [[ "$PROFILE" == "swarm" ]]; then
                 if (( swarm_invocations_left <= 0 )); then
                   echo "::error::Swarm-Aufrufbudget erreicht."
