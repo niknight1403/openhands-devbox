@@ -74,7 +74,18 @@ cd android
 ```
 
 Voraussetzungen: JDK 17, Android SDK (Platform 34, Build-Tools 34.0.0), Gradle-Wrapper ist
-im Repository enthalten.
+im Repository enthalten. Fehlt die Toolchain, richtet sie dieses Skript ein (idempotent,
+auch in einer frischen Sandbox oder im Codespace):
+
+```bash
+bash scripts/setup_android_sdk.sh
+```
+
+Es installiert bei Bedarf JDK 17, die Android Command-Line-Tools, `platform-tools`,
+`platforms;android-34` und `build-tools;34.0.0`, akzeptiert die SDK-Lizenzen und schreibt
+`sdk.dir` in die git-ignorierte `android/local.properties`, damit Gradle das SDK auch ohne
+`ANDROID_HOME` findet. Ein Emulator-Smoke-Test braucht zusaetzlich `/dev/kvm` und laeuft
+nur auf einem Host mit Virtualisierung (`scripts/android_emulator_smoke.sh`).
 
 ## Aufbau
 
