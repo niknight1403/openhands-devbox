@@ -41,13 +41,15 @@ def smoke(adb_path: str, port: str, serial: str, log_dir: Path) -> None:
                     print(f"{label}: found {value}", flush=True)
                     return node
             time.sleep(1)
+        print(call("logcat", "-d", "-b", "crash", "-t", "100"), flush=True)
         raise AssertionError(f"{label}: missing {value!r} in the running app")
 
     def tap(label: str, value: str) -> None:
         node = find(label, value)
         bounds = BOUNDS.fullmatch(node.get("bounds", ""))
         if bounds is None:
-            raise AssertionError(f"{label}: missing tap bounds")
+            print(call("logcat", "-d", "-b", "crash", "-t", "100"), flush=True)
+        raise AssertionError(f"{label}: missing tap bounds")
         x1, y1, x2, y2 = map(int, bounds.groups())
         if x1 >= x2 or y1 >= y2:
             raise AssertionError(f"{label}: tap target is not visible")

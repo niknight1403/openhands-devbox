@@ -67,6 +67,7 @@ internal fun LocalProjectsScreen(onBack: () -> Unit) {
                     }
                 }
             } else {
+                val projectKey = requireNotNull(opened)
                 TextButton(onClick = { preview = !preview }) { Text(if (preview) "Quelltext bearbeiten" else "Vorschau öffnen") }
                 if (preview) {
                     AndroidView(factory = { ctx ->
@@ -86,7 +87,7 @@ internal fun LocalProjectsScreen(onBack: () -> Unit) {
                     OutlinedTextField(value = source, onValueChange = {
                         if (it.length <= 120000) {
                             source = it
-                            store.edit().putString(requireNotNull(opened), it).apply()
+                            store.edit().putString(projectKey, it).apply()
                             error = ""
                         } else error = "Maximal 120.000 Zeichen pro Projekt."
                     }, label = { Text("index.html") }, modifier = Modifier.fillMaxWidth().weight(1f))
