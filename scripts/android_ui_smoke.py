@@ -48,6 +48,7 @@ def smoke(adb_path: str, port: str, serial: str, log_dir: Path) -> None:
                     return node
             time.sleep(1)
         print(call("logcat", "-d", "-b", "crash", "-t", "100"), flush=True)
+        print(call("shell", "dumpsys", "activity", "exit-info", "dev.openhands.devbox"), flush=True)
         raise AssertionError(f"{label}: missing {value!r} in the running app")
 
     def tap(label: str, value: str) -> None:
