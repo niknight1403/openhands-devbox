@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import os
+import stat
 import subprocess
 import sys
 from pathlib import Path
@@ -18,9 +19,10 @@ MAX_SCAN_BYTES = 10 * 1024 * 1024
 
 def git_bytes(root: Path, *args: str) -> list[bytes]:
     result = subprocess.run(
-        ["git", "-C", str(root), *args],
+        ["git", "--literal-pathspecs", "-C", str(root), *args],
         check=True,
         stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
     )
     return [item for item in result.stdout.split(b"\0") if item]
 
@@ -128,14 +130,37 @@ def protected_tokens_from_head(root: Path, head_paths: set[bytes]) -> set[bytes]
             continue
         spec = "HEAD:" + os.fsdecode(raw_path)
         result = subprocess.run(
-            ["git", "-C", str(root), "show", spec],
+            ["git", "--literal-pathspecs", "-C", str(root), "show", spec],
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
             check=False,
         )
-        if result.returncode == 0:
-            tokens.update(extract_credential_tokens(raw_path, result.stdout))
+        if result.returncode != 0:
+            raise RuntimeError("Could not read a protected credential from HEAD")
+        tokens.update(extract_credential_tokens(raw_path, result.stdout))
     return tokens
+
+
+def candidate_content(path: Path) -> bytes | None:
+    try:
+        metadata = path.lstat()
+    except FileNotFoundError:
+        return None
+    if stat.S_ISLNK(metadata.st_mode):
+        return os.fsencode(os.readlink(path))
+    if not stat.S_ISREG(metadata.st_mode):
+        return None
+    if metadata.st_size > MAX_SCAN_BYTES:
+        raise ValueError("Changed file exceeds the scan limit")
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+    fd = os.open(path, flags)
+    with os.fdopen(fd, "rb") as file:
+        if not stat.S_ISREG(os.fstat(file.fileno()).st_mode):
+            raise ValueError("Changed file is not a regular file")
+        content = file.read(MAX_SCAN_BYTES + 1)
+    if len(content) > MAX_SCAN_BYTES:
+        raise ValueError("Changed file exceeds the scan limit")
+    return content
 
 
 def main() -> int:
@@ -150,7 +175,8 @@ def main() -> int:
 
     # Register new files as intent-to-add so Git can detect copies from unchanged files.
     # This records no file contents; ordinary additions remain for the later PR step.
-    subprocess.run(["git", "-C", str(root), "add", "--intent-to-add", "--all"], check=True)
+    subprocess.run(["git", "--literal-pathspecs", "-C", str(root), "add", "--intent-to-add", "--all"], check=True,
+                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
     groups = changed_path_groups(root)
     protected_paths: set[bytes] = set()
@@ -166,39 +192,45 @@ def main() -> int:
     untracked_paths = set(git_bytes(root, "ls-files", "--others", "--exclude-standard", "-z"))
     protected_paths.update(path for path in untracked_paths if is_protected(path))
 
-    # Detect a protected secret copied as a value/snippet into a neutral filename.
-    secret_tokens = protected_tokens_from_head(root, head_paths)
-    if secret_tokens:
-        for raw_path in changed_paths | set(untracked_paths):
-            if raw_path in head_paths or is_protected(raw_path):
-                continue
-            path = root / os.fsdecode(raw_path)
-            if path.is_symlink() or not path.is_file():
-                continue
-            try:
-                if path.stat().st_size > MAX_SCAN_BYTES:
+    # Scan the eventual worktree content, including existing tracked files; the
+    # subsequent workflow stages the worktree again before committing.
+    try:
+        secret_tokens = protected_tokens_from_head(root, head_paths)
+        tracked_leak = False
+        if secret_tokens:
+            for raw_path in changed_paths | untracked_paths:
+                if raw_path in protected_paths or is_protected(raw_path):
                     continue
-                content = path.read_bytes()
-            except OSError:
-                continue
-            if any(token in content for token in secret_tokens):
-                protected_paths.add(raw_path)
-                print(f"::warning::Protected credential content found and removed from: {path.relative_to(root)}")
+                content = candidate_content(root / os.fsdecode(raw_path))
+                if content is not None and any(token in content for token in secret_tokens):
+                    if raw_path in head_paths:
+                        tracked_leak = True
+                    else:
+                        protected_paths.add(raw_path)
+        if tracked_leak:
+            print("::error::Protected credential content detected in a tracked file; publication blocked.", file=sys.stderr)
+            return 1
+    except (OSError, ValueError, RuntimeError):
+        print("::error::Credential scan incomplete; publication blocked.", file=sys.stderr)
+        return 1
 
     for raw_path in sorted(protected_paths):
         path = os.fsdecode(raw_path)
+        displayed_path = "<redacted>" if any(token in raw_path for token in secret_tokens) else path.replace("\n", "\\n").replace("\r", "\\r")
         if raw_path in head_paths:
             subprocess.run(
-                ["git", "-C", str(root), "restore", "--source=HEAD", "--staged", "--worktree", "--", path],
-                check=True,
+                ["git", "--literal-pathspecs", "-C", str(root), "restore", "--source=HEAD", "--staged", "--worktree", "--", path],
+                check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
             )
-            print(f"::warning::Protected change reverted: {path}")
+            print(f"::warning::Protected change reverted: {displayed_path}")
         elif raw_path in index_paths:
-            subprocess.run(["git", "-C", str(root), "rm", "-f", "--", path], check=True)
-            print(f"::warning::Protected added/copied path removed: {path}")
+            subprocess.run(["git", "--literal-pathspecs", "-C", str(root), "rm", "-f", "--", path], check=True,
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            print(f"::warning::Protected added/copied path removed: {displayed_path}")
         else:
-            subprocess.run(["git", "-C", str(root), "clean", "-fd", "--", path], check=True)
-            print(f"::warning::Protected untracked path removed: {path}")
+            subprocess.run(["git", "--literal-pathspecs", "-C", str(root), "clean", "-fd", "--", path], check=True,
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            print(f"::warning::Protected untracked path removed: {displayed_path}")
 
     if not protected_paths:
         print("No protected workflow or credential paths were changed.")
@@ -206,4 +238,8 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    try:
+        raise SystemExit(main())
+    except (OSError, subprocess.SubprocessError, ValueError):
+        print("::error::Protected-file processing failed; publication blocked.", file=sys.stderr)
+        raise SystemExit(1)

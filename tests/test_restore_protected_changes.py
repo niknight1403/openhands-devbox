@@ -100,6 +100,135 @@ class RestoreProtectedChangesTests(unittest.TestCase):
             self.assertEqual(protected.read_text(), f"GITHUB_ACCESS_KEY={secret}\nOTHER=value\n")
             self.assertEqual(run("git", "status", "--porcelain", cwd=repo), "")
 
+    def test_blocks_secret_in_tracked_file_without_discarding_changes(self) -> None:
+        for staged in (False, True):
+            with self.subTest(staged=staged), tempfile.TemporaryDirectory() as temp:
+                repo = Path(temp)
+                create_repo(repo)
+                (repo / "config").mkdir()
+                secret = "test_secret_0123456789abcdef"
+                protected = repo / "config/.env.production"
+                protected.write_text(f"API_TOKEN={secret}\n")
+                notes = repo / "notes.md"
+                notes.write_text("Original notes\n")
+                run("git", "add", ".", cwd=repo)
+                run("git", "add", "-f", "--", "config/.env.production", cwd=repo)
+                run("git", "commit", "-qm", "initial", cwd=repo)
+                updated = f"Important work\n{secret}\n"
+                notes.write_text(updated)
+                if staged:
+                    run("git", "add", "notes.md", cwd=repo)
+
+                result = subprocess.run([sys.executable, str(SCRIPT), str(repo)], cwd=repo,
+                                        capture_output=True, text=True, check=False)
+
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("publication blocked", result.stderr)
+                self.assertNotIn(secret, result.stdout + result.stderr)
+                self.assertEqual(notes.read_text(), updated)
+                self.assertEqual(protected.read_text(), f"API_TOKEN={secret}\n")
+
+    def test_accepts_clean_tracked_changes(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            repo = Path(temp)
+            create_repo(repo)
+            (repo / "config").mkdir()
+            (repo / "config/.env.production").write_text("API_TOKEN=test_secret_0123456789abcdef\n")
+            notes = repo / "notes.md"
+            notes.write_text("Original notes\n")
+            run("git", "add", ".", cwd=repo)
+            run("git", "add", "-f", "--", "config/.env.production", cwd=repo)
+            run("git", "commit", "-qm", "initial", cwd=repo)
+            notes.write_text("Ordinary edit\n")
+
+            run(sys.executable, str(SCRIPT), str(repo), cwd=repo)
+
+            self.assertEqual(notes.read_text(), "Ordinary edit\n")
+
+    def test_blocks_secret_in_tracked_symlink_target(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            repo = Path(temp)
+            create_repo(repo)
+            (repo / "config").mkdir()
+            secret = "test_secret_0123456789abcdef"
+            (repo / "config/.env.production").write_text(f"API_TOKEN={secret}\n")
+            link = repo / "notes-link"
+            link.symlink_to("safe-target")
+            run("git", "add", ".", cwd=repo)
+            run("git", "add", "-f", "--", "config/.env.production", cwd=repo)
+            run("git", "commit", "-qm", "initial", cwd=repo)
+            link.unlink()
+            link.symlink_to(secret)
+
+            result = subprocess.run([sys.executable, str(SCRIPT), str(repo)], cwd=repo,
+                                    capture_output=True, text=True, check=False)
+
+            self.assertNotEqual(result.returncode, 0)
+            self.assertNotIn(secret, result.stdout + result.stderr)
+            self.assertEqual(str(link.readlink()), secret)
+
+    def test_blocks_unscannable_large_changed_files(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            repo = Path(temp)
+            create_repo(repo)
+            (repo / "config").mkdir()
+            (repo / "config/.env.production").write_text("API_TOKEN=test_secret_0123456789abcdef\n")
+            notes = repo / "notes.md"
+            notes.write_text("Original\n")
+            run("git", "add", ".", cwd=repo)
+            run("git", "add", "-f", "--", "config/.env.production", cwd=repo)
+            run("git", "commit", "-qm", "initial", cwd=repo)
+            notes.write_bytes(b"x" * (10 * 1024 * 1024 + 1))
+
+            result = subprocess.run([sys.executable, str(SCRIPT), str(repo)], cwd=repo,
+                                    capture_output=True, text=True, check=False)
+
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("scan incomplete", result.stderr)
+            self.assertEqual(notes.stat().st_size, 10 * 1024 * 1024 + 1)
+
+    def test_redacts_secret_in_new_file_name_from_logs(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            repo = Path(temp)
+            create_repo(repo)
+            (repo / "config").mkdir()
+            secret = "test_secret_0123456789abcdef"
+            (repo / "config/.env.production").write_text(f"API_TOKEN={secret}\n")
+            run("git", "add", ".", cwd=repo)
+            run("git", "add", "-f", "--", "config/.env.production", cwd=repo)
+            run("git", "commit", "-qm", "initial", cwd=repo)
+            copied = repo / f"{secret}.txt"
+            copied.write_text(f"copy {secret}\n")
+
+            result = subprocess.run([sys.executable, str(SCRIPT), str(repo)], cwd=repo,
+                                    capture_output=True, text=True, check=False)
+
+            self.assertEqual(result.returncode, 0)
+            self.assertFalse(copied.exists())
+            self.assertNotIn(secret, result.stdout + result.stderr)
+            self.assertIn("<redacted>", result.stdout)
+
+    def test_literal_path_prevents_removal_of_unrelated_files(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            repo = Path(temp)
+            create_repo(repo)
+            (repo / "config").mkdir()
+            secret = "test_secret_0123456789abcdef"
+            (repo / "config/.env.production").write_text(f"API_TOKEN={secret}\n")
+            notes = repo / "notes.md"
+            notes.write_text("Important notes\n")
+            run("git", "add", ".", cwd=repo)
+            run("git", "add", "-f", "--", "config/.env.production", cwd=repo)
+            run("git", "commit", "-qm", "initial", cwd=repo)
+            copied = repo / "*.md"
+            copied.write_text(f"copy {secret}\n")
+
+            run(sys.executable, str(SCRIPT), str(repo), cwd=repo)
+
+            self.assertFalse(copied.exists())
+            self.assertEqual(notes.read_text(), "Important notes\n")
+            self.assertEqual(run("git", "status", "--porcelain", cwd=repo), "")
+
     def test_keeps_documentation_with_long_public_endpoint_from_env_file(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             repo = Path(temp)

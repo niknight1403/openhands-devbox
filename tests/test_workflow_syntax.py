@@ -50,6 +50,22 @@ class ShellSyntaxTest(unittest.TestCase):
                     self.assertEqual(ergebnis.returncode, 0, ergebnis.stderr.strip())
         self.assertGreater(geprueft, 10, "es sollten viele Schritte geprueft werden")
 
+    def test_pr_wird_nur_nach_erfolgreichem_sanitizer_eingereicht(self):
+        daten = yaml.safe_load((WURZEL / ".github" / "workflows" / "openhands-task.yml").read_text(encoding="utf-8"))
+        for job in daten.get("jobs", {}).values():
+            steps = job.get("steps", [])
+            sanitizer = next((i for i, step in enumerate(steps)
+                              if "restore-protected-changes.py" in step.get("run", "")), None)
+            if sanitizer is None:
+                continue
+            pr = next((i for i, step in enumerate(steps) if step.get("id") == "draft_pr"), None)
+            self.assertIsNotNone(pr)
+            self.assertLess(sanitizer, pr)
+            self.assertNotIn("continue-on-error", steps[sanitizer])
+            self.assertEqual(steps[pr].get("if"), "success()")
+            return
+        self.fail("Schutzprüfung im Workflow nicht gefunden")
+
     def test_jede_shell_gruppe_wird_geschlossen(self):
         text = (WURZEL / ".github" / "workflows" / "openhands-task.yml").read_text(encoding="utf-8")
         geoeffnet = [z for z in text.splitlines() if z.strip() == "{"]
