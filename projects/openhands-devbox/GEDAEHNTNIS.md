@@ -11,6 +11,7 @@ alles andere ist bewusst knapp gehalten, damit es gelesen wird.
 
 ## Läufe
 
+- 2026-12-07 | Den Schutzdatei-Test unabhängig von globalen Git-Ignore-Regeln gemacht und Rücksetzung gelöschter Dateien sowie Erhalt ignorierter lokaler Dateien geprüft. Ursache war die nicht versionierte Testdatei, nicht ein nachgewiesener Fehler der Wiederherstellung. Python-Suite: 230 Tests erfolgreich; Android-Build nicht ausgeführt.
 - 2026-12-07 | Lokalen Fähigkeitscheck für die Agentenlaufzeit ergänzt: Projektmarker, Lockfiles und PATH-Werkzeuge ohne Projektcode auszuführen; Leitprompt fordert Hashprüfung und isolierten Python-Start. Paketübernahme und gezielte Tests geprüft. Vollständige Python-Suite: 228 Tests, ein bereits bekannter Fehler `test_reverts_env_and_private_key_files`. Android-Build nicht ausgeführt; Java fehlt in dieser Laufzeit. Ein echter OpenHands-Lauf wurde nicht gestartet.
 - 2026-11-23 | Agenten-Swarm-Zentrale mit Superagent-Phasen, Profilwahl, Autopilot-Status und manuellem Fähigkeitsscan ergänzt; Kompetenz-Wächter dokumentiert. `git diff --check` sauber. Python: 210 Tests, 1 unabhängiger Fehler in `test_reverts_env_and_private_key_files`; Android-Build mangels SDK nicht ausgeführt. Keine Workflow- oder Secret-Dateien geändert.
 - 2026-11-17 | Profil angelegt; die vorhandene Android-Projektzentrale, Live-App-Ansicht und Free-Route-Hunter-Anbindung sind die Ausgangsbasis für die nächsten Sprints.
@@ -49,7 +50,7 @@ alles andere ist bewusst knapp gehalten, damit es gelesen wird.
 
 - Die neue Route-Hunter-Version muss in den nächsten Sprintläufen verwendet und gegen die verfügbaren Repository-Secrets geprüft werden.
 - Falls alle kostenlosen Provider kontingentbedingt ausfallen, muss ein Mensch Providerkontingent oder zusätzliche gültige kostenlose Routen bereitstellen.
-- Nächster Code-Schritt: Android-SDK/CI-Build für Agenten-Swarm und `AutopilotStatusTest` nachholen; anschließend den unabhängigen Fehler `test_reverts_env_and_private_key_files` untersuchen.
+- Nächster Code-Schritt: Android-SDK/CI-Build für Agenten-Swarm und `AutopilotStatusTest` nachholen.
 - 2026-11-17 | Lauf 44010545881 endete mit 'failure'; Ursache im Laufprotokoll prüfen, bevor derselbe Weg erneut versucht wird. [https://github.com/niknight1403/openhands-devbox/actions/runs/44010545881]
 - 2026-11-17 | Lauf 44014703130 endete mit 'failure'; Ursache im Laufprotokoll prüfen, bevor derselbe Weg erneut versucht wird. [https://github.com/niknight1403/openhands-devbox/actions/runs/44014703130]
 - 2026-11-17 | Lauf 44016584859 endete mit 'failure'; Ursache im Laufprotokoll prüfen, bevor derselbe Weg erneut versucht wird. [https://github.com/niknight1403/openhands-devbox/actions/runs/44016584859]

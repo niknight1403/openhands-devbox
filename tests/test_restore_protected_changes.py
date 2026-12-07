@@ -124,11 +124,15 @@ class RestoreProtectedChangesTests(unittest.TestCase):
             repo = Path(temp)
             create_repo(repo)
             (repo / "config").mkdir()
+            (repo / ".gitignore").write_text(".env.local\n")
             (repo / "config/.env.production").write_text("TOKEN=placeholder\n")
             (repo / ".env.local").write_text("TOKEN=placeholder\n")
             (repo / "id_ed25519").write_text("placeholder\n")
             run("git", "add", ".", cwd=repo)
+            run("git", "add", "-f", "--", ".env.local", "config/.env.production", "id_ed25519", cwd=repo)
             run("git", "commit", "-qm", "initial", cwd=repo)
+            tracked = run("git", "ls-files", cwd=repo).splitlines()
+            self.assertTrue({".env.local", "config/.env.production", "id_ed25519"} <= set(tracked))
 
             (repo / ".env.local").write_text("TOKEN=changed\n")
             (repo / "config/.env.production").write_text("TOKEN=changed\n")
@@ -138,6 +142,41 @@ class RestoreProtectedChangesTests(unittest.TestCase):
             self.assertEqual((repo / ".env.local").read_text(), "TOKEN=placeholder\n")
             self.assertEqual((repo / "config/.env.production").read_text(), "TOKEN=placeholder\n")
             self.assertEqual((repo / "id_ed25519").read_text(), "placeholder\n")
+
+    def test_restores_deleted_tracked_protected_file(self) -> None:
+        for staged in (False, True):
+            with self.subTest(staged=staged), tempfile.TemporaryDirectory() as temp:
+                repo = Path(temp)
+                create_repo(repo)
+                (repo / ".gitignore").write_text(".env.local\n")
+                protected = repo / ".env.local"
+                protected.write_text("TOKEN=placeholder\n")
+                run("git", "add", ".gitignore", cwd=repo)
+                run("git", "add", "-f", "--", ".env.local", cwd=repo)
+                run("git", "commit", "-qm", "initial", cwd=repo)
+                protected.unlink()
+                if staged:
+                    run("git", "add", "-u", cwd=repo)
+
+                run(sys.executable, str(SCRIPT), str(repo), cwd=repo)
+
+                self.assertEqual(protected.read_text(), "TOKEN=placeholder\n")
+                self.assertEqual(run("git", "status", "--porcelain", cwd=repo), "")
+
+    def test_keeps_ignored_untracked_protected_file(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            repo = Path(temp)
+            create_repo(repo)
+            (repo / ".gitignore").write_text(".env.local\n")
+            run("git", "add", ".gitignore", cwd=repo)
+            run("git", "commit", "-qm", "initial", cwd=repo)
+            protected = repo / ".env.local"
+            protected.write_text("TOKEN=local-only\n")
+
+            run(sys.executable, str(SCRIPT), str(repo), cwd=repo)
+
+            self.assertEqual(protected.read_text(), "TOKEN=local-only\n")
+            self.assertEqual(run("git", "status", "--porcelain", cwd=repo), "")
 
 
 if __name__ == "__main__":
