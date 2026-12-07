@@ -40,6 +40,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRow
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -118,9 +120,6 @@ fun ChatScreen(
     val listState = rememberLazyListState()
     val uriHandler = LocalUriHandler.current
 
-    LaunchedEffect(projectRepo, suggestions.isNotEmpty()) {
-        if (suggestions.isNotEmpty()) showSuggestions = true
-    }
     LaunchedEffect(messages.size, showSuggestions) {
         if (!showSuggestions && messages.isNotEmpty()) listState.animateScrollToItem(messages.size - 1)
     }
@@ -171,7 +170,7 @@ fun ChatScreen(
             )
         },
         bottomBar = {
-            Column(
+            if (!showSuggestions) Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(MaterialTheme.colorScheme.surface)
@@ -183,12 +182,20 @@ fun ChatScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Text(
-                        text = if (profile == "swarm") "Profil: Swarm · nacheinander" else "Profil: $profile",
-                        modifier = Modifier.weight(1f),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    var profilesOpen by remember { mutableStateOf(false) }
+                    Box(Modifier.weight(1f)) {
+                        TextButton(onClick = { profilesOpen = true }, enabled = !busy) {
+                            Text("Profil · ${if (profile == "swarm") "Swarm" else profile} ▾")
+                        }
+                        DropdownMenu(expanded = profilesOpen, onDismissRequest = { profilesOpen = false }) {
+                            profiles.forEach { entry ->
+                                DropdownMenuItem(text = { Text(if (entry == "swarm") "Swarm" else entry) }, onClick = {
+                                    profilesOpen = false
+                                    onProfileChange(entry)
+                                })
+                            }
+                        }
+                    }
                     Text(if (profile == "swarm") "Nur Draft-PR" else "Autonom",
                         style = MaterialTheme.typography.labelMedium)
                     Switch(
@@ -235,7 +242,7 @@ fun ChatScreen(
                         modifier = Modifier
                             .weight(1f)
                             .heightIn(min = 56.dp, max = 160.dp),
-                        placeholder = { Text("Was soll gebaut oder repariert werden?") },
+                        placeholder = { Text("Nachricht …") },
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                         keyboardActions = KeyboardActions(onSend = { submitDraft() }),
                         maxLines = 5,
@@ -264,6 +271,18 @@ fun ChatScreen(
                 )
                 if (!canDevelop) Text("Nur Analyse: Entwicklung ist für dieses Repository nicht freigegeben.",
                     style = MaterialTheme.typography.bodySmall)
+                TabRow(selectedTabIndex = if (showSuggestions) 1 else 0) {
+                    Tab(selected = !showSuggestions, onClick = { showSuggestions = false }, text = { Text("Chat") })
+                    Tab(selected = showSuggestions, onClick = { showSuggestions = true }, text = { Text("Workspace") })
+                }
+            }
+            HorizontalDivider()
+            if (showSuggestions) {
+                val analysisScroll = rememberScrollState()
+                Column(
+                    Modifier.fillMaxWidth().weight(1f).verticalScroll(analysisScroll)
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                ) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(
                         onClick = onOpenProjects, enabled = !busy, modifier = Modifier.weight(1f),
@@ -274,21 +293,7 @@ fun ChatScreen(
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 7.dp),
                     ) { Text("Live-Workflow") }
                 }
-                TextButton(onClick = { showSuggestions = !showSuggestions }) {
-                    Text(when {
-                        showSuggestions -> "Vorschläge ausblenden"
-                        suggestions.isNotEmpty() -> "Projektvorschläge ansehen (${suggestions.size})"
-                        else -> "Projektvorschläge ansehen"
-                    })
-                }
-            }
-            HorizontalDivider()
-            if (showSuggestions) {
-                val analysisScroll = rememberScrollState()
-                Column(
-                    Modifier.fillMaxWidth().weight(1f).verticalScroll(analysisScroll)
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                ) {
+                    TextButton(onClick = onOpenSettings) { Text("GitHub-Zugang verwalten") }
                     RepositoryAnalysisCard(
                         projectLoaded = projectRepo.isNotBlank(),
                         status = analysisStatus,
@@ -314,7 +319,7 @@ fun ChatScreen(
                 }
             }
             HorizontalDivider()
-            if (profile == "swarm") {
+            if (!showSuggestions && profile == "swarm") {
                 Text(
                     "Swarm nutzt auf GitHub mehrere feste Rollen nacheinander. Der Lauf startet erst mit Senden.",
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
@@ -322,22 +327,7 @@ fun ChatScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                profiles.forEach { entry ->
-                    FilterChip(
-                        selected = entry == profile,
-                        onClick = { onProfileChange(entry) },
-                        label = { Text(if (entry == "swarm") "Swarm" else entry, style = MaterialTheme.typography.labelSmall) },
-                        enabled = !busy,
-                    )
-                }
-            }
+
         }
     }
 

@@ -159,15 +159,30 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         projectAnalysisStatus = "Lese Repository-Metadaten und Dateinamen von $repo …"
         insightJob = viewModelScope.launch {
             try {
-                val result = GitHubApi { token }.repositoryInsights(repo)
+                var publicRead = false
+                val result = try {
+                    GitHubApi { token }.repositoryInsights(repo)
+                } catch (error: GitHubApi.ApiException) {
+                    if (error.code != 401 || token.isBlank()) throw error
+                    publicRead = true
+                    try {
+                        GitHubApi { "" }.repositoryInsights(repo)
+                    } catch (fallback: GitHubApi.ApiException) {
+                        if (fallback.code == 404) throw error
+                        throw fallback
+                    }
+                }
                 if (currentTargetRepo != repo || settings.token != token) return@launch
                 suggestions = result.suggestions
-                projectAnalysisStatus = "$repo · ${result.defaultBranch} · ${result.evidenceStatus}"
+                projectAnalysisStatus = "$repo · ${result.defaultBranch} · ${result.evidenceStatus}" +
+                    if (publicRead) " · Öffentlich gelesen. Für Aufträge den GitHub-Token in den Einstellungen erneuern." else ""
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: GitHubApi.ApiException) {
                 if (currentTargetRepo == repo && settings.token == token) {
-                    projectAnalysisStatus = "Repository nicht lesbar (HTTP ${error.code}). Prüfe Adresse und Leserechte."
+                    projectAnalysisStatus = if (error.code == 401)
+                        "GitHub hat den Token abgelehnt (HTTP 401). In den Einstellungen einen gültigen Token für dieses Projekt hinterlegen."
+                    else error.message
                 }
             } catch (_: Exception) {
                 if (currentTargetRepo == repo && settings.token == token) projectAnalysisStatus = "Analyse nicht verfügbar. Verbindung prüfen und erneut versuchen."
