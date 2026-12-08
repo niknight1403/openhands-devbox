@@ -60,13 +60,25 @@ jobs:
           cd "$work"
           git init -q
           nonce="$(python3 -c 'import secrets; print(secrets.token_hex(16))')"
-          prompt="Create a file named live-proof.txt in the current directory using your file editing or terminal tool. Its entire content must be exactly this string, optionally followed by one newline: $nonce . Do not change any other files. Then finish."
-          if ! timeout --signal=TERM --kill-after=10s 180s \
+          prompt="$(printf 'Use your terminal or file editing tool to create the file %s/live-proof.txt. Write exactly the following single line, with no punctuation or quotes:\n%s\nAfter writing it, finish. Do not edit other files.' "$work" "$nonce")"
+          python3 "$GITHUB_WORKSPACE/scripts/openhands_events.py" --record "$RUNNER_TEMP/compat-events.json"
+          exit_code=0
+          timeout --signal=TERM --kill-after=10s 180s \
             "$(uv tool dir)/openhands/bin/python" "$GITHUB_WORKSPACE/scripts/openhands_cli_compat.py" \
-            --headless --override-with-envs -t "$prompt" >"$RUNNER_TEMP/compat-agent.log" 2>&1; then
-            echo "::error::Live OpenHands CLI failed; raw provider logs are not published."
+            --headless --json --override-with-envs -t "$prompt" >"$RUNNER_TEMP/compat-agent.log" 2>&1 || exit_code=$?
+          # Only fixed categories and counts are printed, never provider text,
+          # raw events, tool arguments, conversation contents or credentials.
+          python3 "$GITHUB_WORKSPACE/scripts/live_agent_diagnostics.py" "$RUNNER_TEMP/compat-events.json" "$RUNNER_TEMP/compat-agent.log"
+          if [[ "$exit_code" != 0 ]]; then
+            echo "::error::Live OpenHands CLI returned exit code $exit_code."
             exit 1
           fi
-          test -f live-proof.txt
-          test "$(cat live-proof.txt)" = "$nonce"
+          if [[ ! -f live-proof.txt || -L live-proof.txt ]]; then
+            echo "::error::Agent did not create the expected regular proof file."
+            exit 1
+          fi
+          if [[ "$(cat live-proof.txt)" != "$nonce" ]]; then
+            echo "::error::Agent proof file content did not match the challenge."
+            exit 1
+          fi
           echo "Verified: actual OpenHands agent created the expected file via ${LLM_ROUTE_PROVIDER}."
