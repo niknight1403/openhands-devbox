@@ -99,7 +99,7 @@ class LaunchpadTestauftragTest(unittest.TestCase):
         self.assertEqual(job["with"]["project"], "launchpad-control")
         self.assertEqual(job["with"]["profile"], "implementer")
         self.assertNotIn("schedule", trigger(workflow))
-        self.assertEqual(trigger(workflow)["pull_request"]["types"], ["opened"])
+        self.assertEqual(trigger(workflow)["pull_request"]["types"], ["opened", "synchronize"])
         self.assertIn("github.event.pull_request.head.repo.full_name == github.repository", job["if"])
         self.assertIn("feature/launchpad-live-testauftrag", job["if"])
 
