@@ -5,6 +5,7 @@ on:
   pull_request:
     paths:
       - 'scripts/openhands_cli_compat.py'
+      - 'scripts/live_agent_diagnostics.py'
       - '.github/workflows/openhands-task.yml'
       - '.github/workflows/live-agent-compat.yml'
 
@@ -68,9 +69,14 @@ jobs:
             --headless --json --override-with-envs -t "$prompt" >"$RUNNER_TEMP/compat-agent.log" 2>&1 || exit_code=$?
           # Only fixed categories and counts are printed, never provider text,
           # raw events, tool arguments, conversation contents or credentials.
-          python3 "$GITHUB_WORKSPACE/scripts/live_agent_diagnostics.py" "$RUNNER_TEMP/compat-events.json" "$RUNNER_TEMP/compat-agent.log"
+          diagnostic_code=0
+          python3 "$GITHUB_WORKSPACE/scripts/live_agent_diagnostics.py" "$RUNNER_TEMP/compat-events.json" "$RUNNER_TEMP/compat-agent.log" || diagnostic_code=$?
           if [[ "$exit_code" != 0 ]]; then
             echo "::error::Live OpenHands CLI returned exit code $exit_code."
+            exit 1
+          fi
+          if [[ "$diagnostic_code" != 0 ]]; then
+            echo "::error::Live OpenHands emitted error events or diagnostic processing failed."
             exit 1
           fi
           if [[ ! -f live-proof.txt || -L live-proof.txt ]]; then
