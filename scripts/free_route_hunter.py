@@ -838,6 +838,7 @@ def run_central(environment: dict[str, str], args: argparse.Namespace, timeout: 
         "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "mode": "central",
         "free_only": True,
+        "capabilities": unified_router.capability_summary(route, timeout) if check.ok else {"status": "unavailable", "revision": None, "route_count": 0, "live_verified": False},
         "chosen": {**identity, **evidence, "litellm_model": unified_router.LITELLM_MODEL} if check.ok else None,
         "checked": [{**identity, **evidence, "ok": check.ok, "status": check.status}],
         "providers_available": [unified_router.PROVIDER],
