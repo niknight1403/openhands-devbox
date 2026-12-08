@@ -40,6 +40,17 @@ def compatible_options(selector):
             options = dict(options)
             options.pop("prompt_cache_key", None)
             options.pop("prompt_cache_retention", None)
+        # Explicit test/run budget; CLI env overrides do not expose this SDK option.
+        cap = os.environ.get("DEVBOX_MAX_OUTPUT_TOKENS", "")
+        if cap and os.environ.get("LLM_ROUTE_PROVIDER") in {"gemini", "groq", "cerebras", "openrouter"}:
+            limit = int(cap)
+            if limit < 128:
+                raise ValueError("DEVBOX_MAX_OUTPUT_TOKENS must be at least 128")
+            options = dict(options)
+            for key in ("max_completion_tokens", "max_output_tokens", "max_tokens"):
+                if key in options:
+                    current = options[key]
+                    options[key] = min(current, limit) if isinstance(current, int) else limit
         return options
     return select
 
