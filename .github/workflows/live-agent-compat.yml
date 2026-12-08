@@ -6,6 +6,8 @@ on:
     paths:
       - 'scripts/openhands_cli_compat.py'
       - 'scripts/live_agent_diagnostics.py'
+      - 'tests/test_openhands_cli_compat.py'
+      - 'tests/test_live_agent_diagnostics.py'
       - '.github/workflows/openhands-task.yml'
       - '.github/workflows/live-agent-compat.yml'
 
@@ -44,7 +46,6 @@ jobs:
           OPENHANDS_SUPPRESS_BANNER: "1"
           TTY_INTERACTIVE: "0"
           LLM_NUM_RETRIES: "1"
-          LLM_MAX_OUTPUT_TOKENS: "2048"
         run: |
           set -euo pipefail
           umask 077
@@ -57,7 +58,7 @@ jobs:
             log="$scratch/agent-$attempt.log"
             state="$scratch/events-$attempt.json"
             mkdir "$work"
-            python3 scripts/free_route_hunter.py --prefer groq,gemini --max-per-provider 4 \
+            python3 scripts/free_route_hunter.py --prefer gemini,groq --max-per-provider 4 \
               --env-file "$route" --shell-export
             . "$route"
             case "${LLM_ROUTE_PROVIDER:-}" in
