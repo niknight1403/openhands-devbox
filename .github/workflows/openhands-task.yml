@@ -459,6 +459,8 @@ jobs:
 
       - name: OpenHands-Superagent ausführen
         env:
+          # Same bounded output budget as the live smoke; override explicitly if needed.
+          DEVBOX_MAX_OUTPUT_TOKENS: ${{ vars.DEVBOX_MAX_OUTPUT_TOKENS || '1024' }}
           OPENHANDS_SUPPRESS_BANNER: "1"
           TTY_INTERACTIVE: "0"
           # Gleicher Schalter wie oben: die Ersatzjagd im Lauf bleibt im
