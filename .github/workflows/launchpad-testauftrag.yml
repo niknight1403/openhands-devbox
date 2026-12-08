@@ -1,0 +1,35 @@
+name: Launchpad Testauftrag
+
+# One authorized development test when this integration PR opens.
+# Subsequent runs must be manually requested; no schedule or automatic merge.
+on:
+  pull_request:
+    types: [opened]
+    branches: [main]
+    paths:
+      - 'projects/launchpad-control/**'
+      - '.github/workflows/launchpad-testauftrag.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: launchpad-testauftrag
+  cancel-in-progress: false
+
+jobs:
+  launchpad:
+    if: >-
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'pull_request' &&
+       github.event.pull_request.head.repo.full_name == github.repository &&
+       github.event.pull_request.head.ref == 'feature/launchpad-live-testauftrag')
+    uses: ./.github/workflows/openhands-task.yml
+    secrets: inherit
+    with:
+      project: launchpad-control
+      target: LaunchpadControl
+      profile: implementer
+      task: "Autorisierter realer Launchpad-Testauftrag: Beginne mit Phase A des Projektprompts. Implementiere den kleinsten nachgewiesenen nativen Audio-/Android-Build-Fix mit Regressionstest. Führe reale verfügbare Checks aus. Dokumentiere konkrete Blocker und Änderungen; erstelle keine reine Roadmap. Kein Merge."
