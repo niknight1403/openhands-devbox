@@ -199,3 +199,5 @@ valider Werkzeugaufruf machen eine Route einsatzbereit. Kein kostenpflichtiger
 Fallback in den mitgelieferten GitHub-Aufgaben. Die
 [Kilo-Dokumentation](https://kilo.ai/docs/gateway/authentication) beschreibt
 den anonymen Zugang zu Gratismodellen.
+
+Im zentralen Modus wird nach erfolgreicher Chat-/Tool-Prüfung auch der kostenlose Katalog über `/v1/capabilities` abgeglichen. Der Report enthält Revision, Anzahl und Status, keine Schlüssel. Ein fehlender Katalog ändert die getrennte Chat-/Tool-Freigabe nicht und aktiviert keine Direktanbieter. Der Katalog allein ist kein Ausführungsnachweis und installiert keine Plugins.
