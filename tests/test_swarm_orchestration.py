@@ -126,7 +126,7 @@ class SwarmExecution(unittest.TestCase):
 sleep() { :; }
 uv() {
   [[ "$*" == "tool dir" ]] || return 93
-  printf "%s\\n" "$RUNNER_TEMP/tool"
+  printf "%s\n" "$RUNNER_TEMP/tool"
 }
 timeout() {
   [[ "$1 $2 $3" == '--signal=TERM --kill-after=10s 12m' ]] || return 90
