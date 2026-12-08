@@ -12,6 +12,8 @@ on:
       - '.github/workflows/live-agent-compat.yml'
   pull_request:
     paths:
+      - 'scripts/free_route_hunter.py'
+      - 'tests/test_workflow_routes.py'
       - 'scripts/openhands_cli_compat.py'
       - 'scripts/live_agent_diagnostics.py'
       - 'tests/test_openhands_cli_compat.py'
