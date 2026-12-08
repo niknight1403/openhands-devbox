@@ -711,7 +711,8 @@ jobs:
             echo "- Lauf: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Projektgedächtnis fortschreiben
-        if: always() && env.PROJECT_NAME != ''
+        # PR acceptance must not mutate main or conflict with an unmerged project profile.
+        if: always() && env.PROJECT_NAME != '' && github.event_name != 'pull_request'
         continue-on-error: true
         env:
           PAT: ${{ secrets.OPENHANDS_GH_PAT }}
