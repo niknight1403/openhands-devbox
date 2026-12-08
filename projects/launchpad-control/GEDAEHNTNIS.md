@@ -1,19 +1,30 @@
 # Projektgedächtnis: launchpad-control
 
+Dieses Gedächtnis gehört zum Projekt und wird von den Läufen selbst
+fortgeschrieben. Der Workflow trägt jeden Lauf als Zeile unter "Läufe" ein;
+alles andere ist bewusst knapp gehalten, damit es gelesen wird.
+
+- **Wiederhole nicht**: was schon versucht wurde und nicht funktioniert hat.
+- **Offene Punkte**: was ein Mensch entscheiden oder liefern muss.
+- **Entscheidungen**: was gilt, damit es nicht erneut verhandelt wird.
+- **Befunde**: belegte Erkenntnisse über das Zielprojekt.
+
 ## Läufe
-- 2026-12-08 | Testauftrag eingerichtet; noch kein echter Entwicklungsauftrag bestätigt.
+
+- 2026-12-08 | Lauf 47964187722 (failure) | Route keine | Branch agent/openhands-20261208-013812 | PR keiner | Dateien 0 | Zugang OPENHANDS_GH_PAT [https://github.com/niknight1403/openhands-devbox/actions/runs/47964187722]
 
 ## Entscheidungen
-- Bestehendes AuraGrid-Repository weiterentwickeln, keine zweite App.
-- Zero additional cost; Draft-PR und echte Prüfungen.
-- Erste Priorität: nativer APK-Build und tatsächliche Audioausgabe.
+
+_(noch nichts eingetragen)_
 
 ## Befunde
-- README beschreibt einen stillen Fallback; er ist kein Live-Audio-Nachweis.
-- Die vorhandene CI prüft TypeScript-Logik und C++-Kern, nicht die native Android-App.
+
+_(noch nichts eingetragen)_
 
 ## Wiederhole nicht
-- Keine Testfixtures als Geräte- oder Audioabnahme ausgeben.
+
+_(noch nichts eingetragen)_
 
 ## Offene Punkte
-- Reale APK, Audioausgabe, USB-MIDI-Hardware, Release-Signatur und vollständige E2E-Abnahme.
+
+- 2026-12-08 | Lauf 47964187722 endete mit 'failure'; Ursache im Laufprotokoll prüfen, bevor derselbe Weg erneut versucht wird. [https://github.com/niknight1403/openhands-devbox/actions/runs/47964187722]
