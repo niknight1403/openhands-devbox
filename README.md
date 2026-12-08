@@ -2,6 +2,8 @@
 
 Eine mobile, autonome Entwicklungsumgebung auf Basis der offiziellen OpenHands Agent Canvas-Oberfläche und eines GitHub-Actions-Superagenten. Die Canvas-Oberfläche läuft im Codespace auf Port **8000**. Der Actions-Workflow kann Aufgaben manuell vom Handy starten und liefert Codeänderungen ausschließlich als **Draft-PR** auf einem `agent/*`-Branch.
 
+**Projektstatus (8. Dezember 2026):** [offene Pull Requests, CI-Stand und Android-Setup](docs/PROJECT-STATUS.md). Die Angaben zu PR-Checks sind eine datierte Momentaufnahme.
+
 ## Was enthalten ist
 
 - **Android-App:** installierbare Steuer-App (`android/`). Eine Chat-Eingabe startet einen vollständigen Entwicklungsdurchlauf, zeigt die Agentenschritte live, öffnet den Draft-PR und kann ihn im Autonom-Modus mergen und nachbessern lassen. Der neue Bereich **Agenten-Swarm** bündelt Superagent-Phasen, Spezialprofile, den echten Autopilot-Status und einen manuellen Fähigkeitscheck. Die **Projektzentrale** bündelt mehrere freigegebene Projekte, der Bereich **Live App** öffnet die konfigurierte App-Vorschau direkt in der App.
@@ -31,6 +33,8 @@ Die App liegt in `android/` (Kotlin, Jetpack Compose, minSdk 26). Der Workflow *
 ```bash
 cd android && ./gradlew assembleDebug
 ```
+
+Fehlt das Android-SDK, richte die benötigte Toolchain mit `bash scripts/setup_android_sdk.sh` ein. Das idempotente Skript installiert bei Bedarf JDK 17 und Android SDK Platform 34/Build-Tools 34.0.0; Details und Grenzen stehen in der [Android-Dokumentation](docs/ANDROID-APP.md).
 
 In der App in den Einstellungen einen Fine-grained Token (Actions, Contents, Pull requests: je read and write) eintragen, Steuer-Repo und Zielprojekt prüfen, **Token prüfen** antippen. Unter **Projekt** lässt sich ein Projekt aus `projects/` wählen, etwa CyberSarah Control Center; dann kommen Zielrepository und Auftrag aus der Devbox statt aus dem Zielfeld. Danach genügt im Chat eine Aufgabe. Details, Ablauf und Grenzen: [Android-App](docs/ANDROID-APP.md).
 
