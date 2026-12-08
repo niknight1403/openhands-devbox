@@ -1,13 +1,15 @@
 name: Launchpad Testauftrag
 
-# One authorized development test when this integration PR opens.
-# Subsequent runs must be manually requested; no schedule or automatic merge.
+# Authorized development test on this specific integration PR and its corrections.
+# After merge, further runs require manual dispatch; no schedule or automatic merge.
 on:
   pull_request:
-    types: [opened]
+    types: [opened, synchronize]
     branches: [main]
     paths:
       - 'projects/launchpad-control/**'
+      - 'tests/test_swarm_orchestration.py'
+      - 'tests/test_projekte.py'
       - '.github/workflows/launchpad-testauftrag.yml'
   workflow_dispatch:
 
