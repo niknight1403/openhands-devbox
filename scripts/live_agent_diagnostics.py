@@ -9,7 +9,7 @@ PATTERNS = {
     "bad_request": r"BadRequestError|HTTP[/ 1.]*400|Error code: 400",
     "rate_limit": r"RateLimitError|rate.limit|Error code: 429",
     "authentication": r"AuthenticationError|Error code: 401",
-    "unavailable": r"ServiceUnavailableError|Error code: 503",
+    "unavailable": r"ServiceUnavailableError|Error code: 50[234]",
     "timeout": r"TimeoutError|timed out",
     "tool_validation": r"tool.{0,60}(?:validation|invalid|failed)|ValidationError",
     "context_limit": r"ContextWindowExceededError|context length",
@@ -20,15 +20,17 @@ KINDS = {
 }
 
 
-def summarize(state_file: Path, log_file: Path, base: Path) -> bool:
+def summarize(state_file: Path, log_file: Path, base: Path) -> int:
     previous = set(json.loads(state_file.read_text(encoding="utf-8")))
     counts = dict.fromkeys(sorted(KINDS), 0)
     categories = set()
+    error_categories = set()
+    unclassified_errors = 0
 
     def classify(value):
-        for name, pattern in PATTERNS.items():
-            if re.search(pattern, value, re.I):
-                categories.add(name)
+        matches = {name for name, pattern in PATTERNS.items() if re.search(pattern, value, re.I)}
+        categories.update(matches)
+        return matches
 
     for folder in base.iterdir() if base.is_dir() else ():
         if not folder.is_dir() or folder.name in previous:
@@ -45,19 +47,26 @@ def summarize(state_file: Path, log_file: Path, base: Path) -> bool:
             if kind in counts:
                 counts[kind] += 1
             if kind in {"ConversationErrorEvent", "AgentErrorEvent"}:
-                classify(raw)
+                matches = classify(raw)
+                error_categories.update(matches)
+                if not matches:
+                    unclassified_errors += 1
     if log_file.is_file():
         with log_file.open(encoding="utf-8", errors="replace") as stream:
             for line in stream:
                 classify(line)
     print("Agent event counts:", json.dumps(counts, sort_keys=True))
     print("Diagnostic categories:", ", ".join(sorted(categories)) or "none detected")
-    return not (counts["ConversationErrorEvent"] or counts["AgentErrorEvent"])
+    if counts["ConversationErrorEvent"] or counts["AgentErrorEvent"]:
+        if not unclassified_errors and error_categories and error_categories <= {"rate_limit", "unavailable", "timeout"}:
+            return 3
+        return 1
+    return 0
 
 
 if __name__ == "__main__":
     if len(sys.argv) != 3:
         raise SystemExit("usage: live_agent_diagnostics.py STATE LOG")
-    ok = summarize(Path(sys.argv[1]), Path(sys.argv[2]),
+    code = summarize(Path(sys.argv[1]), Path(sys.argv[2]),
                    Path.home() / ".openhands" / "conversations")
-    raise SystemExit(0 if ok else 1)
+    raise SystemExit(code)
