@@ -11,7 +11,6 @@ alles andere ist bewusst knapp gehalten, damit es gelesen wird.
 
 ## Läufe
 
-- 2026-11-16 | Lauf 43854274392 (success) | Route openrouter/inclusionai/ling-3.2-flash:free | Branch agent/openhands-20261116-110312 | PR https://github.com/niknight1403/CyberSarah-Control-Center/pull/314 | Dateien 0 | Zugang OPENHANDS_GH_PAT [https://github.com/niknight1403/openhands-devbox/actions/runs/43854274392]
 - 2026-11-17 | Lauf 44016642988 (success) | Route openai/openai/gpt-oss-120b | Branch agent/app-1794889302463 | PR https://github.com/niknight1403/CyberSarah-Control-Center/pull/315 | Dateien 0 | Zugang OPENHANDS_GH_PAT [https://github.com/niknight1403/openhands-devbox/actions/runs/44016642988]
 - 2026-11-17 | Lauf 44017094811 (success) | Route openai/gemini-3.1-flash-lite | Branch agent/app-1794889534503 | PR https://github.com/niknight1403/CyberSarah-Control-Center/pull/316 | Dateien 0 | Zugang OPENHANDS_GH_PAT [https://github.com/niknight1403/openhands-devbox/actions/runs/44017094811]
 - 2026-11-17 | Lauf 44017449282 (success) | Route openai/gemini-3.1-flash-lite | Branch agent/app-1794889722346 | PR https://github.com/niknight1403/CyberSarah-Control-Center/pull/317 | Dateien 0 | Zugang OPENHANDS_GH_PAT [https://github.com/niknight1403/openhands-devbox/actions/runs/44017449282]
@@ -36,6 +35,7 @@ alles andere ist bewusst knapp gehalten, damit es gelesen wird.
 - 2026-12-05 | Lauf 47516307810 (failure) | Route keine | Branch agent/openhands-20261205-114812 | PR keiner | Dateien 0 | Zugang OPENHANDS_GH_PAT [https://github.com/niknight1403/openhands-devbox/actions/runs/47516307810]
 - 2026-12-06 | Lauf 47645447326 (failure) | Route keine | Branch agent/openhands-20261206-114503 | PR keiner | Dateien 0 | Zugang OPENHANDS_GH_PAT [https://github.com/niknight1403/openhands-devbox/actions/runs/47645447326]
 - 2026-12-07 | Lauf 47827191561 (failure) | Route keine | Branch agent/openhands-20261207-130759 | PR keiner | Dateien 0 | Zugang OPENHANDS_GH_PAT [https://github.com/niknight1403/openhands-devbox/actions/runs/47827191561]
+- 2026-12-08 | Lauf 48079088133 (failure) | Route keine | Branch agent/openhands-20261208-141442 | PR keiner | Dateien 0 | Zugang OPENHANDS_GH_PAT [https://github.com/niknight1403/openhands-devbox/actions/runs/48079088133]
 
 ## Entscheidungen
 
@@ -75,3 +75,4 @@ alles andere ist bewusst knapp gehalten, damit es gelesen wird.
 - 2026-12-05 | Lauf 47516307810 endete mit 'failure'; Ursache im Laufprotokoll prüfen, bevor derselbe Weg erneut versucht wird. [https://github.com/niknight1403/openhands-devbox/actions/runs/47516307810]
 - 2026-12-06 | Lauf 47645447326 endete mit 'failure'; Ursache im Laufprotokoll prüfen, bevor derselbe Weg erneut versucht wird. [https://github.com/niknight1403/openhands-devbox/actions/runs/47645447326]
 - 2026-12-07 | Lauf 47827191561 endete mit 'failure'; Ursache im Laufprotokoll prüfen, bevor derselbe Weg erneut versucht wird. [https://github.com/niknight1403/openhands-devbox/actions/runs/47827191561]
+- 2026-12-08 | Lauf 48079088133 endete mit 'failure'; Ursache im Laufprotokoll prüfen, bevor derselbe Weg erneut versucht wird. [https://github.com/niknight1403/openhands-devbox/actions/runs/48079088133]
