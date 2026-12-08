@@ -693,7 +693,7 @@ jobs:
             echo ""
             echo "- Zielprojekt: \`$TARGET_REPO\`"
             echo "- Profil: \`$PROFILE\`"
-            echo "- Modellroute: \`${LLM_MODEL}\` (${LLM_ROUTE_NAME:-unbekannt})"
+            echo "- Modellroute: \`${LLM_MODEL:-unbekannt}\` (${LLM_ROUTE_NAME:-unbekannt})"
             echo "- Branch: \`$BRANCH\`"
             echo "- Draft-PR: $PR_URL"
           } >> "$GITHUB_STEP_SUMMARY"
