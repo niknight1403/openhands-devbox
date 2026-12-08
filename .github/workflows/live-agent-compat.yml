@@ -21,7 +21,7 @@ jobs:
     # Never provide provider credentials to external fork code.
     if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
         with:
@@ -44,47 +44,65 @@ jobs:
           OPENHANDS_SUPPRESS_BANNER: "1"
           TTY_INTERACTIVE: "0"
           LLM_NUM_RETRIES: "1"
+          LLM_MAX_OUTPUT_TOKENS: "2048"
         run: |
           set -euo pipefail
           umask 077
-          route="$RUNNER_TEMP/compat-route.env"
-          work="$(mktemp -d)"
-          trap 'rm -f -- "$route" "$RUNNER_TEMP/compat-agent.log"; rm -rf -- "$work"' EXIT
-          python3 scripts/free_route_hunter.py --prefer groq,gemini --max-per-provider 2 \
-            --env-file "$route" --shell-export
-          . "$route"
-          case "${LLM_ROUTE_PROVIDER:-}" in
-            groq|gemini) ;;
-            *) echo "::error::No verified Groq/Gemini route; compatibility smoke cannot be accepted."; exit 1 ;;
-          esac
-          unset GROQ_API_KEY GEMINI_API_KEY
-          cd "$work"
-          git init -q
-          nonce="$(python3 -c 'import secrets; print(secrets.token_hex(16))')"
-          prompt="$(printf 'Use your terminal or file editing tool to create the file %s/live-proof.txt. Write exactly the following single line, with no punctuation or quotes:\n%s\nAfter writing it, finish. Do not edit other files.' "$work" "$nonce")"
-          python3 "$GITHUB_WORKSPACE/scripts/openhands_events.py" --record "$RUNNER_TEMP/compat-events.json"
-          exit_code=0
-          timeout --signal=TERM --kill-after=10s 180s \
-            "$(uv tool dir)/openhands/bin/python" "$GITHUB_WORKSPACE/scripts/openhands_cli_compat.py" \
-            --headless --json --override-with-envs -t "$prompt" >"$RUNNER_TEMP/compat-agent.log" 2>&1 || exit_code=$?
-          # Only fixed categories and counts are printed, never provider text,
-          # raw events, tool arguments, conversation contents or credentials.
-          diagnostic_code=0
-          python3 "$GITHUB_WORKSPACE/scripts/live_agent_diagnostics.py" "$RUNNER_TEMP/compat-events.json" "$RUNNER_TEMP/compat-agent.log" || diagnostic_code=$?
-          if [[ "$exit_code" != 0 ]]; then
-            echo "::error::Live OpenHands CLI returned exit code $exit_code."
-            exit 1
-          fi
-          if [[ "$diagnostic_code" != 0 ]]; then
-            echo "::error::Live OpenHands emitted error events or diagnostic processing failed."
-            exit 1
-          fi
-          if [[ ! -f live-proof.txt || -L live-proof.txt ]]; then
-            echo "::error::Agent did not create the expected regular proof file."
-            exit 1
-          fi
-          if [[ "$(cat live-proof.txt)" != "$nonce" ]]; then
-            echo "::error::Agent proof file content did not match the challenge."
-            exit 1
-          fi
-          echo "Verified: actual OpenHands agent created the expected file via ${LLM_ROUTE_PROVIDER}."
+          scratch="$(mktemp -d)"
+          trap 'rm -rf -- "$scratch"' EXIT
+          for attempt in 1 2; do
+            cd "$GITHUB_WORKSPACE"
+            route="$scratch/route-$attempt.env"
+            work="$scratch/work-$attempt"
+            log="$scratch/agent-$attempt.log"
+            state="$scratch/events-$attempt.json"
+            mkdir "$work"
+            python3 scripts/free_route_hunter.py --prefer groq,gemini --max-per-provider 4 \
+              --env-file "$route" --shell-export
+            . "$route"
+            case "${LLM_ROUTE_PROVIDER:-}" in
+              groq|gemini) ;;
+              *) echo "::error::No verified Groq/Gemini route; compatibility smoke cannot be accepted."; exit 1 ;;
+            esac
+            cd "$work"
+            git init -q
+            nonce="$(python3 -c 'import secrets; print(secrets.token_hex(16))')"
+            prompt="$(printf 'Use your terminal or file editing tool to create the file %s/live-proof.txt. Write exactly the following single line, with no punctuation or quotes:\n%s\nAfter writing it, finish. Do not edit other files.' "$work" "$nonce")"
+            python3 "$GITHUB_WORKSPACE/scripts/openhands_events.py" --record "$state"
+            exit_code=0
+            (
+              unset GROQ_API_KEY GEMINI_API_KEY
+              timeout --signal=TERM --kill-after=10s 150s \
+                "$(uv tool dir)/openhands/bin/python" "$GITHUB_WORKSPACE/scripts/openhands_cli_compat.py" \
+                --headless --json --override-with-envs -t "$prompt" >"$log" 2>&1
+            ) || exit_code=$?
+            diagnostic_code=0
+            python3 "$GITHUB_WORKSPACE/scripts/live_agent_diagnostics.py" "$state" "$log" || diagnostic_code=$?
+            if [[ "$diagnostic_code" == 3 && "$attempt" == 1 && "$exit_code" =~ ^[01]$ ]]; then
+              echo "::warning::Confirmed transient provider error. Excluding that provider for this run."
+              # Respect the rate limit: do not retry another model on the same account.
+              case "$LLM_ROUTE_PROVIDER" in
+                groq) unset GROQ_API_KEY ;;
+                gemini) unset GEMINI_API_KEY ;;
+              esac
+              rm -f -- "$route" "$log"
+              unset LLM_API_KEY LLM_MODEL LLM_BASE_URL LLM_ROUTE_NAME LLM_ROUTE_PROVIDER
+              sleep 30
+              continue
+            fi
+            if [[ "$exit_code" != 0 || "$diagnostic_code" != 0 ]]; then
+              echo "::error::Live OpenHands failed: CLI exit $exit_code, diagnostic exit $diagnostic_code."
+              exit 1
+            fi
+            if [[ ! -f live-proof.txt || -L live-proof.txt ]]; then
+              echo "::error::Agent did not create the expected regular proof file."
+              exit 1
+            fi
+            if [[ "$(cat live-proof.txt)" != "$nonce" ]]; then
+              echo "::error::Agent proof file content did not match the challenge."
+              exit 1
+            fi
+            echo "Verified: actual OpenHands agent created the expected file via ${LLM_ROUTE_PROVIDER}."
+            exit 0
+          done
+          exit 1
