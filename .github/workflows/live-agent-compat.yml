@@ -2,8 +2,18 @@ name: Live Agent Compatibility
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'scripts/openhands_cli_compat.py'
+      - 'scripts/live_agent_diagnostics.py'
+      - 'scripts/free_route_hunter.py'
+      - '.github/workflows/openhands-task.yml'
+      - '.github/workflows/live-agent-compat.yml'
   pull_request:
     paths:
+      - 'scripts/free_route_hunter.py'
+      - 'tests/test_workflow_routes.py'
       - 'scripts/openhands_cli_compat.py'
       - 'scripts/live_agent_diagnostics.py'
       - 'tests/test_openhands_cli_compat.py'
@@ -21,7 +31,7 @@ concurrency:
 jobs:
   smoke:
     # Never provide provider credentials to external fork code.
-    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 13
     steps:
@@ -47,7 +57,7 @@ jobs:
           LLM_OFFLINE: ${{ vars.LLM_OFFLINE }}
           OPENHANDS_SUPPRESS_BANNER: "1"
           TTY_INTERACTIVE: "0"
-          DEVBOX_MAX_OUTPUT_TOKENS: "1024"
+          DEVBOX_MAX_OUTPUT_TOKENS: ${{ vars.DEVBOX_MAX_OUTPUT_TOKENS || '1024' }}
         run: |
           set -euo pipefail
           umask 077
