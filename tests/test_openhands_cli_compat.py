@@ -5,7 +5,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from openhands_cli_compat import compatible_options
+from openhands_cli_compat import compatible_options, configure_native_gemini
 
 
 class ProviderOptionsTest(unittest.TestCase):
@@ -56,6 +56,42 @@ class ProviderOptionsTest(unittest.TestCase):
             {"x": 1}, include=["test"], store=False,
         )
         self.assertNotIn("prompt_cache_key", result)
+
+
+class NativeGeminiTest(unittest.TestCase):
+    def test_exact_ai_studio_route_preserves_model_and_key(self):
+        env = {
+            "LLM_ROUTE_PROVIDER": "gemini",
+            "LLM_MODEL": "openai/gemini-3.1-flash-lite",
+            "LLM_BASE_URL": "https://generativelanguage.googleapis.com/v1beta/openai",
+            "LLM_API_KEY": "fixture",
+        }
+        self.assertTrue(configure_native_gemini(env))
+        self.assertEqual(env["LLM_MODEL"], "gemini/gemini-3.1-flash-lite")
+        self.assertEqual(env["LLM_BASE_URL"], "https://generativelanguage.googleapis.com/v1beta")
+        self.assertEqual(env["LLM_API_KEY"], "fixture")
+        self.assertFalse(configure_native_gemini(env))
+
+    def test_other_provider_and_custom_endpoint_are_unchanged(self):
+        for provider, url in (
+            ("free-route-hunter", "https://generativelanguage.googleapis.com/v1beta/openai"),
+            ("gemini", "https://proxy.example/v1"),
+            ("groq", "https://api.groq.com/openai/v1"),
+        ):
+            env = {"LLM_ROUTE_PROVIDER": provider, "LLM_BASE_URL": url,
+                   "LLM_MODEL": "openai/gemini-3.1-flash-lite"}
+            before = env.copy()
+            self.assertFalse(configure_native_gemini(env))
+            self.assertEqual(env, before)
+
+    def test_native_gemini_removes_openai_cache_options_not_tools(self):
+        select = compatible_options(lambda llm: {
+            "prompt_cache_key": "test", "prompt_cache_retention": "24h",
+            "tools": [{"type": "function"}],
+        })
+        result = select(SimpleNamespace(model="gemini/gemini-3.1-flash-lite",
+                        base_url="https://generativelanguage.googleapis.com/v1beta"))
+        self.assertEqual(result, {"tools": [{"type": "function"}]})
 
 
 if __name__ == "__main__":
