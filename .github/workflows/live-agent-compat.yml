@@ -1,0 +1,114 @@
+name: Live Agent Compatibility
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'scripts/openhands_cli_compat.py'
+      - 'scripts/live_agent_diagnostics.py'
+      - 'tests/test_openhands_cli_compat.py'
+      - 'tests/test_live_agent_diagnostics.py'
+      - '.github/workflows/openhands-task.yml'
+      - '.github/workflows/live-agent-compat.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: live-agent-compat-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  smoke:
+    # Never provide provider credentials to external fork code.
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 13
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install same OpenHands CLI as production
+        run: |
+          set -euo pipefail
+          curl -LsSf https://astral.sh/uv/install.sh | sh
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          export PATH="$HOME/.local/bin:$PATH"
+          uv tool install openhands --python 3.12 --with "authlib>=1.6.12,!=1.7.0"
+          OPENHANDS_SUPPRESS_BANNER=1 openhands --version
+      - name: Verify live free provider and actual agent file creation
+        env:
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          CEREBRAS_API_KEY: ${{ secrets.CEREBRAS_API_KEY }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          HUNTER_ALLOW_PAID: "0"
+          HUNTER_TIMEOUT: "12"
+          LLM_OFFLINE: ${{ vars.LLM_OFFLINE }}
+          OPENHANDS_SUPPRESS_BANNER: "1"
+          TTY_INTERACTIVE: "0"
+          DEVBOX_MAX_OUTPUT_TOKENS: "1024"
+        run: |
+          set -euo pipefail
+          umask 077
+          scratch="$(mktemp -d)"
+          trap 'rm -rf -- "$scratch"' EXIT
+          for attempt in 1 2 3; do
+            cd "$GITHUB_WORKSPACE"
+            route="$scratch/route-$attempt.env"
+            work="$scratch/work-$attempt"
+            log="$scratch/agent-$attempt.log"
+            state="$scratch/events-$attempt.json"
+            mkdir "$work"
+            python3 scripts/free_route_hunter.py --prefer cerebras,openrouter,gemini,groq --max-per-provider 4 \
+              --env-file "$route" --shell-export
+            . "$route"
+            case "${LLM_ROUTE_PROVIDER:-}" in
+              groq|gemini|cerebras) ;;
+              openrouter) [[ "$LLM_MODEL" == *:free ]] || { echo "::error::Non-free OpenRouter route rejected."; exit 1; } ;;
+              *) echo "::error::No approved free provider route; live smoke cannot be accepted."; exit 1 ;;
+            esac
+            cd "$work"
+            git init -q
+            nonce="$(python3 -c 'import secrets; print(secrets.token_hex(16))')"
+            prompt="$(printf 'Use your terminal or file editing tool to create the file %s/live-proof.txt. Write exactly the following single line, with no punctuation or quotes:\n%s\nAfter writing it, finish. Do not edit other files.' "$work" "$nonce")"
+            python3 "$GITHUB_WORKSPACE/scripts/openhands_events.py" --record "$state"
+            exit_code=0
+            (
+              unset GROQ_API_KEY GEMINI_API_KEY CEREBRAS_API_KEY OPENROUTER_API_KEY
+              timeout --signal=TERM --kill-after=10s 150s \
+                "$(uv tool dir)/openhands/bin/python" "$GITHUB_WORKSPACE/scripts/openhands_cli_compat.py" \
+                --headless --json --override-with-envs -t "$prompt" >"$log" 2>&1
+            ) || exit_code=$?
+            diagnostic_code=0
+            python3 "$GITHUB_WORKSPACE/scripts/live_agent_diagnostics.py" "$state" "$log" || diagnostic_code=$?
+            if [[ "$diagnostic_code" == 3 && "$attempt" -lt 3 && "$exit_code" =~ ^[01]$ ]]; then
+              echo "::warning::Confirmed transient provider error. Excluding that provider for this run."
+              # Respect the rate limit: do not retry another model on the same account.
+              case "$LLM_ROUTE_PROVIDER" in
+                groq) unset GROQ_API_KEY ;;
+                gemini) unset GEMINI_API_KEY ;;
+                cerebras) unset CEREBRAS_API_KEY ;;
+                openrouter) unset OPENROUTER_API_KEY ;;
+              esac
+              rm -f -- "$route" "$log"
+              unset LLM_API_KEY LLM_MODEL LLM_BASE_URL LLM_ROUTE_NAME LLM_ROUTE_PROVIDER
+              sleep 30
+              continue
+            fi
+            if [[ "$exit_code" != 0 || "$diagnostic_code" != 0 ]]; then
+              echo "::error::Live OpenHands failed: CLI exit $exit_code, diagnostic exit $diagnostic_code."
+              exit 1
+            fi
+            if [[ ! -f live-proof.txt || -L live-proof.txt ]]; then
+              echo "::error::Agent did not create the expected regular proof file."
+              exit 1
+            fi
+            if [[ "$(cat live-proof.txt)" != "$nonce" ]]; then
+              echo "::error::Agent proof file content did not match the challenge."
+              exit 1
+            fi
+            echo "Verified: actual OpenHands agent created the expected file via ${LLM_ROUTE_PROVIDER}."
+            exit 0
+          done
+          exit 1
