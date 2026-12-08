@@ -23,7 +23,7 @@ jobs:
     # Never provide provider credentials to external fork code.
     if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 13
     steps:
       - uses: actions/checkout@v4
         with:
@@ -39,31 +39,34 @@ jobs:
       - name: Verify live free provider and actual agent file creation
         env:
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          CEREBRAS_API_KEY: ${{ secrets.CEREBRAS_API_KEY }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           HUNTER_ALLOW_PAID: "0"
           HUNTER_TIMEOUT: "12"
           LLM_OFFLINE: ${{ vars.LLM_OFFLINE }}
           OPENHANDS_SUPPRESS_BANNER: "1"
           TTY_INTERACTIVE: "0"
-          LLM_NUM_RETRIES: "1"
+          DEVBOX_MAX_OUTPUT_TOKENS: "1024"
         run: |
           set -euo pipefail
           umask 077
           scratch="$(mktemp -d)"
           trap 'rm -rf -- "$scratch"' EXIT
-          for attempt in 1 2; do
+          for attempt in 1 2 3; do
             cd "$GITHUB_WORKSPACE"
             route="$scratch/route-$attempt.env"
             work="$scratch/work-$attempt"
             log="$scratch/agent-$attempt.log"
             state="$scratch/events-$attempt.json"
             mkdir "$work"
-            python3 scripts/free_route_hunter.py --prefer gemini,groq --max-per-provider 4 \
+            python3 scripts/free_route_hunter.py --prefer cerebras,openrouter,gemini,groq --max-per-provider 4 \
               --env-file "$route" --shell-export
             . "$route"
             case "${LLM_ROUTE_PROVIDER:-}" in
-              groq|gemini) ;;
-              *) echo "::error::No verified Groq/Gemini route; compatibility smoke cannot be accepted."; exit 1 ;;
+              groq|gemini|cerebras) ;;
+              openrouter) [[ "$LLM_MODEL" == *:free ]] || { echo "::error::Non-free OpenRouter route rejected."; exit 1; } ;;
+              *) echo "::error::No approved free provider route; live smoke cannot be accepted."; exit 1 ;;
             esac
             cd "$work"
             git init -q
@@ -72,19 +75,21 @@ jobs:
             python3 "$GITHUB_WORKSPACE/scripts/openhands_events.py" --record "$state"
             exit_code=0
             (
-              unset GROQ_API_KEY GEMINI_API_KEY
+              unset GROQ_API_KEY GEMINI_API_KEY CEREBRAS_API_KEY OPENROUTER_API_KEY
               timeout --signal=TERM --kill-after=10s 150s \
                 "$(uv tool dir)/openhands/bin/python" "$GITHUB_WORKSPACE/scripts/openhands_cli_compat.py" \
                 --headless --json --override-with-envs -t "$prompt" >"$log" 2>&1
             ) || exit_code=$?
             diagnostic_code=0
             python3 "$GITHUB_WORKSPACE/scripts/live_agent_diagnostics.py" "$state" "$log" || diagnostic_code=$?
-            if [[ "$diagnostic_code" == 3 && "$attempt" == 1 && "$exit_code" =~ ^[01]$ ]]; then
+            if [[ "$diagnostic_code" == 3 && "$attempt" -lt 3 && "$exit_code" =~ ^[01]$ ]]; then
               echo "::warning::Confirmed transient provider error. Excluding that provider for this run."
               # Respect the rate limit: do not retry another model on the same account.
               case "$LLM_ROUTE_PROVIDER" in
                 groq) unset GROQ_API_KEY ;;
                 gemini) unset GEMINI_API_KEY ;;
+                cerebras) unset CEREBRAS_API_KEY ;;
+                openrouter) unset OPENROUTER_API_KEY ;;
               esac
               rm -f -- "$route" "$log"
               unset LLM_API_KEY LLM_MODEL LLM_BASE_URL LLM_ROUTE_NAME LLM_ROUTE_PROVIDER
