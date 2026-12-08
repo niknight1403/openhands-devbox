@@ -2,6 +2,7 @@
 import sys
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 from types import SimpleNamespace
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
@@ -92,6 +93,27 @@ class NativeGeminiTest(unittest.TestCase):
         result = select(SimpleNamespace(model="gemini/gemini-3.1-flash-lite",
                         base_url="https://generativelanguage.googleapis.com/v1beta"))
         self.assertEqual(result, {"tools": [{"type": "function"}]})
+
+
+class OutputBudgetTest(unittest.TestCase):
+    def test_explicit_free_route_budget_caps_request_not_tools(self):
+        for key in ("max_completion_tokens", "max_output_tokens", "max_tokens"):
+            with self.subTest(key=key):
+                payload = {key: 65536, "tools": [{"type": "function"}]}
+                select = compatible_options(lambda llm: payload)
+                with patch.dict("os.environ", {"DEVBOX_MAX_OUTPUT_TOKENS": "1024", "LLM_ROUTE_PROVIDER": "groq"}):
+                    result = select(SimpleNamespace(model="openai/model", base_url="https://api.groq.com/openai/v1"))
+                self.assertEqual(result[key], 1024)
+                self.assertEqual(result["tools"], payload["tools"])
+                self.assertEqual(payload[key], 65536)
+
+    def test_cap_never_raises_lower_limit_or_changes_unselected_route(self):
+        select = compatible_options(lambda llm: {"max_completion_tokens": 512})
+        llm = SimpleNamespace(model="openai/model", base_url="https://api.groq.com/openai/v1")
+        with patch.dict("os.environ", {"DEVBOX_MAX_OUTPUT_TOKENS": "1024", "LLM_ROUTE_PROVIDER": "groq"}):
+            self.assertEqual(select(llm)["max_completion_tokens"], 512)
+        with patch.dict("os.environ", {"DEVBOX_MAX_OUTPUT_TOKENS": "128", "LLM_ROUTE_PROVIDER": "local"}):
+            self.assertEqual(select(llm)["max_completion_tokens"], 512)
 
 
 if __name__ == "__main__":
