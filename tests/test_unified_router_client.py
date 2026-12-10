@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import io
+import hashlib
 import json
 import sys
 import tempfile
@@ -126,6 +127,7 @@ class HunterCentralTests(unittest.TestCase):
         with (
             redirect_stdout(output),
             mock.patch.object(central, "probe", return_value=probe_result) as probe,
+            mock.patch.object(central, "capability_summary", return_value={"status": "ready", "revision": "a" * 64, "route_count": 1, "live_verified": False}),
         ):
             code = hunter.main(
                 [*args, "--env-file", str(path / "env"), "--report", str(path / "report")],
@@ -151,6 +153,7 @@ class HunterCentralTests(unittest.TestCase):
             self.assertEqual(exports["LLM_ROUTE_PROVIDER"], central.PROVIDER)
             report = (path / "report").read_text()
             self.assertEqual(json.loads(report)["mode"], "central")
+            self.assertEqual(json.loads(report)["capabilities"]["route_count"], 1)
             for text in (output, report):
                 self.assertNotIn(KEY, text)
                 self.assertNotIn(BASE, text)
@@ -185,3 +188,27 @@ class HunterCentralTests(unittest.TestCase):
             self.assertEqual(hunter.main([], env={central.BASE_ENV: BASE, "LLM_OFFLINE": "1"}), 19)
             config.assert_not_called()
             local.assert_called_once()
+
+
+class CapabilityTests(unittest.TestCase):
+    def manifest(self, cost=0):
+        m = {"schema_version": 1, "catalog_version": "2.1.1", "policy": "STRICT_FREE_ONLY",
+             "live_verified": False, "model_discovery_endpoint": "/v1/models",
+             "inference_endpoint": "/v1/chat/completions",
+             "routes": [{"id": "test", "kind": "api", "free_only": True, "cost": cost, "execution": "cli_only"}]}
+        m["revision"] = hashlib.sha256(json.dumps(m, sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode()).hexdigest()
+        return m
+
+    def test_authenticated_metadata_refresh_and_reject_nonfree(self):
+        for cost, expected in ((0, "ready"), (1, "unavailable")):
+            opener = mock.Mock()
+            opener.open.return_value = FakeResponse(self.manifest(cost))
+            with mock.patch.object(central.urllib.request, "build_opener", return_value=opener):
+                value = central.capability_summary(central.load_config(ENV), 10.0)
+            self.assertEqual(value["status"], expected)
+            self.assertIs(value["live_verified"], False)
+            req = opener.open.call_args.args[0]
+            self.assertEqual(req.full_url, BASE + "/capabilities")
+            self.assertEqual(req.get_method(), "GET")
+            self.assertEqual({k.lower(): v for k, v in req.header_items()}["x-route-hunter-free-only"], "1")
+            self.assertNotIn(KEY, json.dumps(value))
