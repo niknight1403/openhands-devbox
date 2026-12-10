@@ -46,3 +46,5 @@ gewählt, Auftrag aus dem Eingabefeld oder der Autonom-Wache-Text.
 - `cybersarah-control-center`: wiederkehrender Auftrag für das CyberSarah-Zielprojekt.
 - `openhands-devbox`: wiederkehrender Auftrag für die Devbox selbst; dieser Auftrag
   ist für sequenzielle Verbesserungs-Sprints der Android-App, Automation und Tests gedacht.
+
+- `launchpad-control`: AuraGrid Live-Performance-App, einmaliger realer Entwicklungs-Testauftrag. In Android unter Projekte auswählbar; manuell über OpenHands Task mit project=launchpad-control oder über Launchpad Testauftrag starten. Keine automatische Zeitplanung.

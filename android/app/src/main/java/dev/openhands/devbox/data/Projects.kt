@@ -22,6 +22,13 @@ object Projects {
      */
     val alle: List<ProjectChoice> = listOf(
         ProjectChoice(
+            slug = "launchpad-control",
+            targetOwner = "niknight1403",
+            targetShort = "LaunchpadControl",
+            label = "AuraGrid · Live Launchpad",
+            description = "Echter Entwicklungs-Testauftrag: Android-APK, Live-Audio, Pads, DJ-Mixer und USB-MIDI.",
+        ),
+        ProjectChoice(
             slug = "vision",
             targetOwner = "niknight1403",
             targetShort = "Vision",

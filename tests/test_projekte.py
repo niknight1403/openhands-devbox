@@ -82,6 +82,28 @@ class ProjektAblageTest(unittest.TestCase):
             self.assertIn(anker, steckbrief)
 
 
+class LaunchpadTestauftragTest(unittest.TestCase):
+    def test_launchpad_prompt_and_native_acceptance(self):
+        folder = PROJEKTE / "launchpad-control"
+        self.assertIn("TARGET_REPO_SLUG=LaunchpadControl", (folder / "project.env").read_text())
+        prompt = (folder / "PROMPT.md").read_text()
+        for anchor in ("Phase A", "Phase E", "Oboe", "PCM/WAV", "Debug-APK", "Draft-PR", "Regressionstest"):
+            self.assertIn(anchor, prompt)
+        self.assertIn("Stille Fallback-Bridge niemals", prompt)
+
+    def test_launchpad_test_workflow_is_scoped(self):
+        path = WURZEL / ".github" / "workflows" / "launchpad-testauftrag.yml"
+        workflow = yaml.safe_load(path.read_text())
+        job = workflow["jobs"]["launchpad"]
+        self.assertEqual(job["uses"], "./.github/workflows/openhands-task.yml")
+        self.assertEqual(job["with"]["project"], "launchpad-control")
+        self.assertEqual(job["with"]["profile"], "implementer")
+        self.assertNotIn("schedule", trigger(workflow))
+        self.assertEqual(trigger(workflow)["pull_request"]["types"], ["opened"])
+        self.assertIn("github.event.pull_request.head.repo.full_name == github.repository", job["if"])
+        self.assertIn("feature/launchpad-live-testauftrag", job["if"])
+
+
 class WorkflowEinbindungTest(unittest.TestCase):
     def setUp(self):
         self.daten = yaml.safe_load(TASK.read_text(encoding="utf-8"))
