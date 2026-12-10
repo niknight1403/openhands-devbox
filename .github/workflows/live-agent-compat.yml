@@ -8,11 +8,13 @@ on:
       - 'scripts/openhands_cli_compat.py'
       - 'scripts/live_agent_diagnostics.py'
       - 'scripts/free_route_hunter.py'
+      - 'scripts/unified_router.py'
       - '.github/workflows/openhands-task.yml'
       - '.github/workflows/live-agent-compat.yml'
   pull_request:
     paths:
       - 'scripts/free_route_hunter.py'
+      - 'scripts/unified_router.py'
       - 'tests/test_workflow_routes.py'
       - 'scripts/openhands_cli_compat.py'
       - 'scripts/live_agent_diagnostics.py'
@@ -52,6 +54,8 @@ jobs:
           CEREBRAS_API_KEY: ${{ secrets.CEREBRAS_API_KEY }}
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          FREE_ROUTE_HUNTER_API_BASE: ${{ vars.FREE_ROUTE_HUNTER_API_BASE }}
+          FREE_ROUTE_HUNTER_ROUTER_KEY: ${{ secrets.MASTER_ROUTER_KEY }}
           HUNTER_ALLOW_PAID: "0"
           HUNTER_TIMEOUT: "12"
           LLM_OFFLINE: ${{ vars.LLM_OFFLINE }}
@@ -75,6 +79,7 @@ jobs:
             . "$route"
             case "${LLM_ROUTE_PROVIDER:-}" in
               groq|gemini|cerebras) ;;
+              free-route-hunter) [[ "$LLM_MODEL" == "openai/free" ]] || { echo "::error::Central route must use the free alias."; exit 1; } ;;
               openrouter) [[ "$LLM_MODEL" == *:free ]] || { echo "::error::Non-free OpenRouter route rejected."; exit 1; } ;;
               *) echo "::error::No approved free provider route; live smoke cannot be accepted."; exit 1 ;;
             esac
@@ -85,7 +90,7 @@ jobs:
             python3 "$GITHUB_WORKSPACE/scripts/openhands_events.py" --record "$state"
             exit_code=0
             (
-              unset GROQ_API_KEY GEMINI_API_KEY CEREBRAS_API_KEY OPENROUTER_API_KEY
+              unset GROQ_API_KEY GEMINI_API_KEY CEREBRAS_API_KEY OPENROUTER_API_KEY FREE_ROUTE_HUNTER_ROUTER_KEY
               timeout --signal=TERM --kill-after=10s 150s \
                 "$(uv tool dir)/openhands/bin/python" "$GITHUB_WORKSPACE/scripts/openhands_cli_compat.py" \
                 --headless --json --override-with-envs -t "$prompt" >"$log" 2>&1
@@ -93,6 +98,10 @@ jobs:
             diagnostic_code=0
             python3 "$GITHUB_WORKSPACE/scripts/live_agent_diagnostics.py" "$state" "$log" || diagnostic_code=$?
             if [[ "$diagnostic_code" == 3 && "$attempt" -lt 3 && "$exit_code" =~ ^[01]$ ]]; then
+              if [[ "$LLM_ROUTE_PROVIDER" == "free-route-hunter" ]]; then
+                echo "::error::Central gateway failed the real agent smoke; direct fallback forbidden."
+                exit 1
+              fi
               echo "::warning::Confirmed transient provider error. Excluding that provider for this run."
               # Respect the rate limit: do not retry another model on the same account.
               case "$LLM_ROUTE_PROVIDER" in
