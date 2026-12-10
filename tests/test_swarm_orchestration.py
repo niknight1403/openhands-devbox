@@ -124,10 +124,9 @@ class SwarmExecution(unittest.TestCase):
             )
             harness = r"""
 sleep() { :; }
-openhands() {
-  [[ -z "${OPENROUTER_API_KEY:-}" && -z "${FREE_ROUTE_HUNTER_ROUTER_KEY:-}" ]] || return 92
-  printf 'CLI\n' >> "$RUNNER_TEMP/trace"
-  case "$HARNESS_MODE" in timeout) return 124 ;; unknown) return 9 ;; esac
+uv() {
+  [[ "$*" == "tool dir" ]] || return 93
+  printf "%s\n" "$RUNNER_TEMP/tool"
 }
 timeout() {
   [[ "$1 $2 $3" == '--signal=TERM --kill-after=10s 12m' ]] || return 90
@@ -152,6 +151,22 @@ python3() {
   esac
 }
 """
+            # The production workflow now invokes its installed Python adapter
+            # by absolute path. Install a fixture at precisely that path rather
+            # than pretending that a live provider is available in unit tests.
+            cli = path / "tool/openhands/bin/python"
+            cli.parent.mkdir(parents=True)
+            cli.write_text(
+                '#!/bin/bash\n'
+                '[[ "$1" == "$GITHUB_WORKSPACE/control/scripts/openhands_cli_compat.py" ]] || exit 94\n'
+                'shift\n'
+                '[[ "$1 $2 $3" == "--headless --override-with-envs -t" ]] || exit 95\n'
+                '[[ -z "${OPENROUTER_API_KEY:-}" && -z "${FREE_ROUTE_HUNTER_ROUTER_KEY:-}" ]] || exit 92\n'
+                'printf "CLI\\n" >> "$RUNNER_TEMP/trace"\n'
+                'case "$HARNESS_MODE" in timeout) exit 124 ;; unknown) exit 9 ;; esac\n',
+                encoding="utf-8",
+            )
+            cli.chmod(0o700)
             env = {
                 "PATH": os.environ["PATH"], "RUNNER_TEMP": folder, "GITHUB_WORKSPACE": folder, "PROFILE": "swarm",
                 "HARNESS_MODE": mode, "LLM_MODEL": "fixture", "LLM_API_KEY": "fixture", "TASK_B64": "VGVzdA==",
