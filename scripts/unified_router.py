@@ -6,6 +6,7 @@ credentials or arbitrary model IDs and never prints any router response body.
 from __future__ import annotations
 
 import json
+import hashlib
 import math
 import re
 import time
@@ -229,3 +230,49 @@ def probe(route: CentralRoute, timeout: float, *, require_tools: bool = True) ->
         status = "invalid_tool_response" if isinstance(status, int) and 200 <= status < 300 else status
         return result(False, True, False, status)
     return result(True, True, True, status)
+
+
+def capability_summary(route: CentralRoute, timeout: float) -> dict:
+    """Read current central metadata, never treat it as a tool execution proof."""
+    unavailable = {"status": "unavailable", "revision": None, "route_count": 0, "live_verified": False}
+    if not math.isfinite(timeout) or timeout <= 0:
+        return unavailable
+    request = urllib.request.Request(
+        f"{route.base_url}/capabilities",
+        headers={"Accept": "application/json", "Authorization": f"Bearer {route.api_key}",
+                 "X-Route-Hunter-Free-Only": "1"}, method="GET")
+    try:
+        with urllib.request.build_opener(_RejectRedirect()).open(request, timeout=min(timeout, 5.0)) as response:
+            if response.status != 200:
+                return unavailable
+            raw = response.read(1024 * 1024 + 1)
+        if len(raw) > 1024 * 1024:
+            return unavailable
+        data = json.loads(raw)
+        if (not isinstance(data, dict) or type(data.get("schema_version")) is not int
+                or data["schema_version"] != 1 or data.get("policy") != "STRICT_FREE_ONLY"
+                or data.get("live_verified") is not False
+                or data.get("model_discovery_endpoint") != "/v1/models"
+                or data.get("inference_endpoint") != "/v1/chat/completions"):
+            return unavailable
+        revision = data.pop("revision", None)
+        if not isinstance(revision, str) or not re.fullmatch(r"[a-f0-9]{64}", revision):
+            return unavailable
+        canonical = json.dumps(data, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
+        if hashlib.sha256(canonical.encode()).hexdigest() != revision:
+            return unavailable
+        rows = data.get("routes")
+        if not isinstance(rows, list) or len(rows) > 2000:
+            return unavailable
+        ids = set()
+        for row in rows:
+            if (not isinstance(row, dict) or not isinstance(row.get("id"), str)
+                    or not re.fullmatch(r"[A-Za-z0-9._-]{1,128}", row["id"])
+                    or row["id"] in ids or row.get("kind") not in ("llm", "api", "mcp", "plugin", "plugins")
+                    or row.get("free_only") is not True or type(row.get("cost")) not in (int, float)
+                    or row["cost"] != 0 or row.get("execution") != "cli_only"):
+                return unavailable
+            ids.add(row["id"])
+        return {"status": "ready", "revision": revision, "route_count": len(ids), "live_verified": False}
+    except (OSError, ValueError, RecursionError, TypeError):
+        return unavailable
