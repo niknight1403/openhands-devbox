@@ -11,7 +11,6 @@ alles andere ist bewusst knapp gehalten, damit es gelesen wird.
 
 ## Läufe
 
-- 2026-11-18 | Lauf 44295506449 (success) | Route openai/gemini-3.1-flash-lite | Branch agent/openhands-20261118-113152 | PR https://github.com/niknight1403/CyberSarah-Control-Center/pull/323 | Dateien 0 | Zugang OPENHANDS_GH_PAT [https://github.com/niknight1403/openhands-devbox/actions/runs/44295506449]
 - 2026-11-19 | Lauf 44515369647 (success) | Route openai/gemini-3.1-flash-lite | Branch agent/openhands-20261119-113013 | PR https://github.com/niknight1403/CyberSarah-Control-Center/pull/324 | Dateien 0 | Zugang OPENHANDS_GH_PAT [https://github.com/niknight1403/openhands-devbox/actions/runs/44515369647]
 - 2026-11-20 | Lauf 44727605439 (success) | Route openai/gemini-3.1-flash-lite | Branch agent/openhands-20261120-112626 | PR https://github.com/niknight1403/CyberSarah-Control-Center/pull/325 | Dateien 0 | Zugang OPENHANDS_GH_PAT [https://github.com/niknight1403/openhands-devbox/actions/runs/44727605439]
 - 2026-11-21 | Lauf 44896537850 (success) | Route openai/gemini-3.1-flash-lite | Branch agent/openhands-20261121-105437 | PR https://github.com/niknight1403/CyberSarah-Control-Center/pull/334 | Dateien 0 | Zugang OPENHANDS_GH_PAT [https://github.com/niknight1403/openhands-devbox/actions/runs/44896537850]
@@ -36,6 +35,7 @@ alles andere ist bewusst knapp gehalten, damit es gelesen wird.
 - 2026-12-11 | Lauf 48857509328 (success) | Route keine | Branch agent/openhands-20261211-192243 | PR https://github.com/niknight1403/CyberSarah-Control-Center/pull/363 | Dateien 0 | Zugang OPENHANDS_GH_PAT [https://github.com/niknight1403/openhands-devbox/actions/runs/48857509328]
 - 2026-12-12 | Lauf 49007112789 (success) | Route keine | Branch agent/openhands-20261212-175940 | PR https://github.com/niknight1403/CyberSarah-Control-Center/pull/364 | Dateien 0 | Zugang OPENHANDS_GH_PAT [https://github.com/niknight1403/openhands-devbox/actions/runs/49007112789]
 - 2026-12-13 | Lauf 49140687558 (success) | Route keine | Branch agent/openhands-20261213-172910 | PR https://github.com/niknight1403/CyberSarah-Control-Center/pull/365 | Dateien 0 | Zugang OPENHANDS_GH_PAT [https://github.com/niknight1403/openhands-devbox/actions/runs/49140687558]
+- 2026-12-14 | Lauf 49366800816 (success) | Route keine | Branch agent/openhands-20261214-185859 | PR keiner | Dateien 0 | Zugang OPENHANDS_GH_PAT [https://github.com/niknight1403/openhands-devbox/actions/runs/49366800816]
 
 ## Entscheidungen
 
