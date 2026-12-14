@@ -675,13 +675,19 @@ jobs:
           trap cleanup EXIT
           if [ -z "$(git status --porcelain)" ]; then
             echo "OpenHands hat keine PR-fähigen Änderungen hinterlassen."
+            echo "OUTSIDE_SKILLS=0" >> "$GITHUB_ENV"
             echo "COMMIT_FILES=0" >> "$GITHUB_ENV"
             echo "PR_URL=" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           git add -A
           git commit -m "openhands: ${PROFILE} development update"
-          count="$(git diff --name-only -z HEAD^ HEAD | tr -cd '\000' | wc -c)"
+          count="$(git diff --no-renames --name-only -z HEAD^ HEAD | tr -cd '\000' | wc -c)"
+          outside="$(git diff --no-renames --name-only -z HEAD^ HEAD -- . ':(exclude).agents/skills/**' | tr -cd '\000' | wc -c)"
+          echo "OUTSIDE_SKILLS=$outside" >> "$GITHUB_ENV"
+          if [ "$outside" -eq 0 ]; then
+            echo "::warning::Nur Skill-Dateien geändert. Kein Fortschritt am Produkt nachgewiesen."
+          fi
           echo "COMMIT_FILES=$count" >> "$GITHUB_ENV"
           # shellcheck disable=SC2016 # Variablen werden absichtlich erst im Askpass-Skript ausgewertet.
           cat > "$RUNNER_TEMP/openhands-askpass" <<'ASKPASS'
@@ -719,7 +725,7 @@ jobs:
             echo "- Zielprojekt: \`$TARGET_REPO\`"
             echo "- Branch: \`${BRANCH:-nicht angelegt}\`"
             echo "- Modellroute: \`${RUN_MODEL:-unbekannt}\`"
-            echo "- Dateien im Commit: ${COMMIT_FILES:-unbekannt} | Anhänge: ${ASSETS_ANZAHL:-0}"
+            echo "- Dateien im Commit: ${COMMIT_FILES:-unbekannt} | außerhalb Skills ${OUTSIDE_SKILLS:-unbekannt} | Anhänge: ${ASSETS_ANZAHL:-0}"
             echo "- GitHub-Zugang: \`${GH_TOKEN_SOURCE:-nicht geprueft}\`"
             echo "- Lauf: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
           } >> "$GITHUB_STEP_SUMMARY"
@@ -753,7 +759,7 @@ jobs:
           else
             echo "Noch kein Gedächtnis in main; es wird angelegt."
           fi
-          zeile="Lauf ${RUN_ID} (${GESAMT_STATUS}) | Route ${RUN_MODEL:-unbekannt} | Branch ${BRANCH:-keiner} | PR ${PR_URL_OUT:-keiner} | Dateien im Commit ${COMMIT_FILES:-unbekannt} | Anhänge ${ASSETS_ANZAHL:-0} | Zugang ${GH_TOKEN_SOURCE:-unbekannt}"
+          zeile="Lauf ${RUN_ID} (${GESAMT_STATUS}) | Route ${RUN_MODEL:-unbekannt} | Branch ${BRANCH:-keiner} | PR ${PR_URL_OUT:-keiner} | Dateien im Commit ${COMMIT_FILES:-unbekannt} | außerhalb Skills ${OUTSIDE_SKILLS:-unbekannt} | Anhänge ${ASSETS_ANZAHL:-0} | Zugang ${GH_TOKEN_SOURCE:-unbekannt}"
           python3 control/scripts/projekt_gedaechtnis.py --wurzel "$arbeitsordner" eintrag --projekt "$PROJECT_NAME" --art lauf --text "$zeile" --quelle "$RUN_URL" || true
           if [ "$GESAMT_STATUS" != "success" ]; then
             python3 control/scripts/projekt_gedaechtnis.py --wurzel "$arbeitsordner" eintrag --projekt "$PROJECT_NAME" --art offen --text "Lauf ${RUN_ID} endete mit '${GESAMT_STATUS}'; Ursache im Laufprotokoll prüfen, bevor derselbe Weg erneut versucht wird." --quelle "$RUN_URL" || true
