@@ -110,6 +110,35 @@ def berichte(fehler: list[tuple[str, str]]) -> int:
     return code
 
 
+def hat_antwort(basis: Path, bekannt: set[str]) -> bool:
+    """Nur neue Agentenereignisse zählen, keine Eingaben oder alten Antworten."""
+    for name in set(gespeicherte_gespraeche(basis)) - bekannt:
+        for datei in (basis / name / "events").glob("*.json"):
+            try:
+                event = json.loads(datei.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                continue
+            if not isinstance(event, dict) or event.get("source") != "agent":
+                continue
+            if event.get("kind") == "ActionEvent":
+                if isinstance(event.get("action"), dict) and str(event.get("tool_name") or "").strip():
+                    return True
+            if event.get("kind") != "MessageEvent":
+                continue
+            msg = event.get("llm_message")
+            if not isinstance(msg, dict) or msg.get("role") != "assistant":
+                continue
+            parts = msg.get("content")
+            if isinstance(parts, str) and parts.strip():
+                return True
+            if isinstance(parts, list) and any(
+                isinstance(part, dict) and isinstance(part.get("text"), str) and part["text"].strip()
+                for part in parts
+            ):
+                return True
+    return False
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -137,11 +166,21 @@ def main(argv: list[str] | None = None) -> int:
     if args.since_state:
         quelle = Path(args.since_state)
         try:
-            bekannt = set(json.loads(quelle.read_text(encoding="utf-8")))
-        except (OSError, json.JSONDecodeError):
-            bekannt = None
+            namen = json.loads(quelle.read_text(encoding="utf-8"))
+            if not isinstance(namen, list) or not all(isinstance(n, str) for n in namen):
+                raise ValueError
+            bekannt = set(namen)
+        except (OSError, ValueError):
+            print("::error::Ungültiger Gesprächsstand.")
+            return 4
 
-    return berichte(sammle_fehler(basis, bekannt))
+    fehler = sammle_fehler(basis, bekannt)
+    if not fehler and bekannt is not None:
+        if not hat_antwort(basis, bekannt):
+            print("::error::Keine neue Agentenantwort oder Werkzeugaktion nachgewiesen.")
+            return 4
+        print("Neue Agentenantwort oder Werkzeugaktion nachgewiesen.")
+    return berichte(fehler)
 
 
 if __name__ == "__main__":

@@ -92,6 +92,34 @@ class AuswertungTest(unittest.TestCase):
         self.assertEqual(code, 3)
         self.assertEqual(len(ereignisse.sammle_fehler(self.basis, {"alt"})), 1)
 
+    def test_nur_neue_agentenantwort_zaehlt(self):
+        stand = self.basis / "stand.json"
+        args = ["--basis", str(self.basis), "--since-state", str(stand)]
+        msg = {"kind": "MessageEvent", "source": "agent",
+               "llm_message": {"role": "assistant", "content": [{"text": "OK"}]}}
+        lege(self.basis, "alt", msg)
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(ereignisse.main(args), 4)
+            stand.write_text('["alt"]', encoding="utf-8")
+            self.assertEqual(ereignisse.main(args), 4)
+            lege(self.basis, "neu", dict(msg, source="user"))
+            lege(self.basis, "neu", dict(msg, llm_message={"role": "assistant", "content": " "}))
+            self.assertEqual(ereignisse.main(args), 4)
+            lege(self.basis, "neu", msg)
+            self.assertEqual(ereignisse.main(args), 0)
+
+    def test_aktion_und_spaeterer_fehler(self):
+        stand = self.basis / "stand.json"
+        stand.write_text("[]", encoding="utf-8")
+        args = ["--basis", str(self.basis), "--since-state", str(stand)]
+        lege(self.basis, "neu", {"kind": "ActionEvent", "source": "agent",
+                                 "tool_name": "finish", "action": {"message": "OK"}})
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(ereignisse.main(args), 0)
+            lege(self.basis, "neu", {"kind": "ConversationErrorEvent", "code": "APIError",
+                                     "detail": "HTTP/1.1 503"})
+            self.assertEqual(ereignisse.main(args), 3)
+
     def test_bericht_gibt_meldung_und_code(self):
         lege(self.basis, "c1", {"kind": "ConversationErrorEvent", "code": "APIError", "detail": "HTTP/1.1 503"})
         ausgabe = io.StringIO()
