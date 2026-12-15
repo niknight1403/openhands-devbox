@@ -387,6 +387,27 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     fun sendTask(text: String, publicAttachmentsConfirmed: Boolean = false) {
         val task = text.trim()
         if (task.isEmpty() || busy) return
+        if (task.equals("status", ignoreCase = true) && anhaengselDaten.isEmpty()) {
+            push(true, task)
+            val repo = settings.controlRepoFullName
+            val token = settings.token
+            viewModelScope.launch {
+                try {
+                    val runs = GitHubApi { token }.recentRuns(repo, 5)
+                    val summary = runs.joinToString("\n") { run ->
+                        "#${run.id}: ${run.conclusion ?: run.status ?: "unbekannt"}"
+                    }
+                    push(false, if (summary.isBlank()) "GitHub meldet keine Actions-Läufe." else "Aktuelle GitHub-Läufe ($repo):\n$summary")
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: GitHubApi.ApiException) {
+                    push(false, "Statusabfrage fehlgeschlagen (HTTP ${error.code}).", isError = true)
+                } catch (_: Exception) {
+                    push(false, "Statusabfrage nicht verfügbar.", isError = true)
+                }
+            }
+            return
+        }
         if (attachmentReads > 0) {
             push(false, "Warte, bis die ausgewählten Anhänge eingelesen sind.", isError = true)
             return
