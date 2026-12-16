@@ -11,7 +11,6 @@ alles andere ist bewusst knapp gehalten, damit es gelesen wird.
 
 ## Läufe
 
-- 2026-11-20 | Lauf 44727605439 (success) | Route openai/gemini-3.1-flash-lite | Branch agent/openhands-20261120-112626 | PR https://github.com/niknight1403/CyberSarah-Control-Center/pull/325 | Dateien 0 | Zugang OPENHANDS_GH_PAT [https://github.com/niknight1403/openhands-devbox/actions/runs/44727605439]
 - 2026-11-21 | Lauf 44896537850 (success) | Route openai/gemini-3.1-flash-lite | Branch agent/openhands-20261121-105437 | PR https://github.com/niknight1403/CyberSarah-Control-Center/pull/334 | Dateien 0 | Zugang OPENHANDS_GH_PAT [https://github.com/niknight1403/openhands-devbox/actions/runs/44896537850]
 - 2026-11-22 | Lauf 45016065366 (success) | Route openai/gemini-3.1-flash-lite | Branch agent/openhands-20261122-111116 | PR https://github.com/niknight1403/CyberSarah-Control-Center/pull/335 | Dateien 0 | Zugang OPENHANDS_GH_PAT [https://github.com/niknight1403/openhands-devbox/actions/runs/45016065366]
 - 2026-11-23 | Lauf 45173508367 (success) | Route openrouter/nvidia/nemotron-3-ultra-550b-a55b:free | Branch agent/openhands-20261123-122128 | PR https://github.com/niknight1403/CyberSarah-Control-Center/pull/336 | Dateien 0 | Zugang OPENHANDS_GH_PAT [https://github.com/niknight1403/openhands-devbox/actions/runs/45173508367]
@@ -36,6 +35,7 @@ alles andere ist bewusst knapp gehalten, damit es gelesen wird.
 - 2026-12-13 | Lauf 49140687558 (success) | Route keine | Branch agent/openhands-20261213-172910 | PR https://github.com/niknight1403/CyberSarah-Control-Center/pull/365 | Dateien 0 | Zugang OPENHANDS_GH_PAT [https://github.com/niknight1403/openhands-devbox/actions/runs/49140687558]
 - 2026-12-14 | Lauf 49366800816 (success) | Route keine | Branch agent/openhands-20261214-185859 | PR keiner | Dateien 0 | Zugang OPENHANDS_GH_PAT [https://github.com/niknight1403/openhands-devbox/actions/runs/49366800816]
 - 2026-12-15 | Lauf 49668441388 (success) | Route keine | Branch agent/openhands-20261215-225609 | PR keiner | Dateien 0 | Zugang OPENHANDS_GH_PAT [https://github.com/niknight1403/openhands-devbox/actions/runs/49668441388]
+- 2026-12-16 | Lauf 49816785744 (success) | Route keine | Branch agent/openhands-20261216-141336 | PR keiner | Dateien 0 | Zugang OPENHANDS_GH_PAT [https://github.com/niknight1403/openhands-devbox/actions/runs/49816785744]
 
 ## Entscheidungen
 
