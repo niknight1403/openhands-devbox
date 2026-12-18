@@ -428,6 +428,26 @@ class RouteCheck:
     latency_ms: int
     chat_ok: bool | None = None
     tools_ok: bool | None = None
+    category: str = ""
+
+
+def route_failure_category(status: int | str, chat_ok: bool, tools_ok: bool) -> str:
+    """Stable, secret-free reason for reports and fallback decisions."""
+    if chat_ok and tools_ok:
+        return "ok"
+    if status == 402:
+        return "payment_required"
+    if status == 429:
+        return "rate_limit"
+    if status in {401, 403}:
+        return "authentication"
+    if status in {500, 502, 503, 504}:
+        return "unavailable"
+    if chat_ok and not tools_ok:
+        return "tool_calling_unsupported"
+    if status in {"error", 0}:
+        return "unreachable"
+    return "request_failed"
 
 
 TOOLS_PROBE = [
@@ -521,13 +541,20 @@ def ping_route(provider: Provider, model: str, api_key: str, timeout: float = DE
             except (UnicodeDecodeError, json.JSONDecodeError):
                 answer = None
             tools_ok = chat_ok and has_tool_call(answer)
-            return RouteCheck(chat_ok and tools_ok, response.status, latency, chat_ok, tools_ok)
+            return RouteCheck(
+                chat_ok and tools_ok,
+                response.status,
+                latency,
+                chat_ok,
+                tools_ok,
+                route_failure_category(response.status, chat_ok, tools_ok),
+            )
     except urllib.error.HTTPError as error:
         latency = int((time.perf_counter() - started) * 1000)
-        return RouteCheck(False, error.code, latency, False, False)
+        return RouteCheck(False, error.code, latency, False, False, route_failure_category(error.code, False, False))
     except (urllib.error.URLError, TimeoutError, OSError, ValueError):
         latency = int((time.perf_counter() - started) * 1000)
-        return RouteCheck(False, "error", latency, False, False)
+        return RouteCheck(False, "error", latency, False, False, route_failure_category("error", False, False))
 
 
 def build_candidates(
@@ -664,10 +691,12 @@ def hunt(
                     "tools_ok": result.tools_ok if result.tools_ok is not None else result.ok,
                     "status": result.status,
                     "latency_ms": result.latency_ms,
+                    "category": result.category or ("ok" if result.ok else "request_failed"),
                 }
             )
             state = "OK  " if result.ok else "--  "
-            print(f"{state}{info.label} (HTTP {result.status}, {result.latency_ms} ms)")
+            category = result.category or ("ok" if result.ok else "request_failed")
+            print(f"{state}{info.label} (HTTP {result.status}, {category}, {result.latency_ms} ms)")
             if result.ok:
                 return info, result
     return None, None
@@ -833,7 +862,12 @@ def run_central(environment: dict[str, str], args: argparse.Namespace, timeout: 
     # Der normale Hunter qualifiziert ausschließlich echte Werkzeugrouten.
     check = unified_router.probe(route, timeout, require_tools=True)
     identity = {"provider": unified_router.PROVIDER, "model": unified_router.MODEL}
-    evidence = {"latency_ms": check.latency_ms, "chat_ok": check.chat_ok, "tools_ok": check.tools_ok}
+    evidence = {
+        "latency_ms": check.latency_ms,
+        "chat_ok": check.chat_ok,
+        "tools_ok": check.tools_ok,
+        "category": getattr(check, "category", "") or ("ok" if check.ok else "request_failed"),
+    }
     report = {
         "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "mode": "central",
@@ -886,6 +920,7 @@ def build_report(
                 "latency_ms": check.latency_ms if check else None,
                 "chat_ok": (check.chat_ok if check.chat_ok is not None else check.ok) if check else False,
                 "tools_ok": (check.tools_ok if check.tools_ok is not None else check.ok) if check else False,
+                "category": check.category or ("ok" if check.ok else "request_failed") if check else "unavailable",
             }
             if chosen
             else None

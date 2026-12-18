@@ -348,6 +348,39 @@ class HuntTests(unittest.TestCase):
         self.assertIsNone(chosen)
         self.assertIsNone(result)
 
+    def test_payment_required_route_falls_back(self):
+        def ping(provider, model, api_key, timeout=hunter.DEFAULT_TIMEOUT):
+            if provider.name == "openrouter":
+                return hunter.RouteCheck(False, 402, 10, False, False, "payment_required")
+            return hunter.RouteCheck(True, 200, 10, True, True, "ok")
+
+        chosen, result = hunter.hunt(self.candidates, self.env, ping=ping, batch_size=1)
+        self.assertEqual(chosen.provider, "groq")
+        self.assertEqual(result.category, "ok")
+
+    def test_rate_limit_route_falls_back(self):
+        def ping(provider, model, api_key, timeout=hunter.DEFAULT_TIMEOUT):
+            if provider.name == "openrouter":
+                return hunter.RouteCheck(False, 429, 10, False, False, "rate_limit")
+            return hunter.RouteCheck(True, 200, 10, True, True, "ok")
+
+        chosen, _result = hunter.hunt(self.candidates, self.env, ping=ping, batch_size=1)
+        self.assertEqual(chosen.provider, "groq")
+
+    def test_missing_tool_call_route_falls_back(self):
+        def ping(provider, model, api_key, timeout=hunter.DEFAULT_TIMEOUT):
+            if provider.name == "openrouter":
+                return hunter.RouteCheck(False, 200, 10, True, False, "tool_calling_unsupported")
+            return hunter.RouteCheck(True, 200, 10, True, True, "ok")
+
+        chosen, _result = hunter.hunt(self.candidates, self.env, ping=ping, batch_size=1)
+        self.assertEqual(chosen.provider, "groq")
+
+    def test_failure_categories_are_stable(self):
+        self.assertEqual(hunter.route_failure_category(402, False, False), "payment_required")
+        self.assertEqual(hunter.route_failure_category(429, False, False), "rate_limit")
+        self.assertEqual(hunter.route_failure_category(200, True, False), "tool_calling_unsupported")
+
 
 class EnvAndReportTests(unittest.TestCase):
     def setUp(self):

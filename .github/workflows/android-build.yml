@@ -49,6 +49,9 @@ jobs:
       - name: Repository auschecken
         uses: actions/checkout@v4
 
+      - name: Python-Testabhängigkeiten installieren
+        run: python3 -m pip install --disable-pip-version-check --quiet -r requirements-dev.txt
+
       - name: Devbox-Skripte testen
         run: python3 -m unittest discover -s tests -p 'test_*.py' -v
 
