@@ -30,6 +30,28 @@ class KlassifikationTest(unittest.TestCase):
         self.assertTrue(ereignisse.ist_routenproblem("model_not_found: gpt-9 gibt es nicht"))
         self.assertTrue(ereignisse.ist_routenproblem("RequestTimeout: timed out nach 30s"))
 
+    def test_payment_required_402_ist_routenproblem(self):
+        for text in (
+            "Error code: 402 - Payment Required",
+            "HTTP/1.1 402 Payment Required",
+            "payment_required: provider credits exhausted",
+        ):
+            with self.subTest(text=text):
+                self.assertTrue(ereignisse.ist_routenproblem(text))
+
+    def test_fehlendes_tool_calling_ist_routenproblem(self):
+        for text in (
+            "tool calling is not supported by this model",
+            "function_calls unsupported",
+            "provider disabled tools",
+            "invalid tool schema: function call failed",
+        ):
+            with self.subTest(text=text):
+                self.assertTrue(ereignisse.ist_routenproblem(text))
+
+    def test_normaler_toolfehler_bleibt_nicht_routenbezogen(self):
+        self.assertFalse(ereignisse.ist_routenproblem("ToolError: Befehl im Zielprojekt fehlgeschlagen"))
+
     def test_werkzeugfehler_ist_kein_routenproblem(self):
         self.assertFalse(ereignisse.ist_routenproblem("Datei README.md konnte nicht geschrieben werden"))
         self.assertFalse(ereignisse.ist_routenproblem("Der Agent hat den Plan nicht eingehalten"))

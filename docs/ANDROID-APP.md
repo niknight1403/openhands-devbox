@@ -82,7 +82,9 @@ bash scripts/setup_android_sdk.sh
 ```
 
 Es installiert bei Bedarf JDK 17, die Android Command-Line-Tools, `platform-tools`,
-`platforms;android-34` und `build-tools;34.0.0`. SDK-Lizenzen werden interaktiv bestaetigt.
+`platforms;android-34` und `build-tools;34.0.0`. Die SDK-Lizenzen werden im Skript
+nichtinteraktiv bestätigt; danach prüft das Skript `adb`, `android.jar`, `aapt` und
+`apksigner`, bevor es erfolgreich endet.
 Das Skript ergaenzt `sdk.dir` in der git-ignorierten `android/local.properties`, ohne andere
 Eintraege zu ueberschreiben. Vorhandene SDK-Verzeichnisse und Befehle bleiben erhalten.
 Globale Symlinks sind nur mit `ANDROID_SDK_LINK_GLOBAL=1` aktiviert.

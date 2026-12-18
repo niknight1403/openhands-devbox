@@ -35,7 +35,12 @@ ROUTEN_MUSTER = re.compile(
     r"|invalid_api_key|authentication|unauthorized|permission"
     r"|context length|maximum context|token limit"
     r"|timeout|timed out|connection (error|refused|reset)|temporarily unavailable"
-    r"|\b(HTTP[/ ]1\.[01] )?(429|401|402|403|408|500|502|503|504)\b",
+    r"|payment[ _-]?required|no credits remaining|insufficient credits"
+    r"|\bHTTP[/ ]1\.[01][ :]+402\b|\bHTTP[ :]+402\b|\bError code[ :]+402\b"
+    r"|(?:tool|function)[ _-]?(?:calling|calls?|use|support).{0,80}"
+    r"(?:not supported|unsupported|disabled|unavailable|invalid|failed)"
+    r"|(?:not supported|unsupported|disabled).{0,80}(?:tools?|function calls?)"
+    r"|\b(HTTP[/ ]1\.[01] )?(429|401|403|408|500|502|503|504)\b",
     re.IGNORECASE,
 )
 

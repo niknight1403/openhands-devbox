@@ -83,7 +83,12 @@ class SetupSkriptTest(unittest.TestCase):
             java.chmod(0o755)
             manager = root / "sdk" / "cmdline-tools" / "latest" / "bin" / "sdkmanager"
             manager.parent.mkdir(parents=True)
-            manager.write_text("#!/bin/bash\nexit 0\n")
+            manager.write_text(
+                "#!/bin/bash\n"
+                "mkdir -p \"$ANDROID_SDK_ROOT/platform-tools\" \"$ANDROID_SDK_ROOT/platforms/android-34\" \"$ANDROID_SDK_ROOT/build-tools/34.0.0\"\n"
+                "touch \"$ANDROID_SDK_ROOT/platform-tools/adb\" \"$ANDROID_SDK_ROOT/platforms/android-34/android.jar\" \"$ANDROID_SDK_ROOT/build-tools/34.0.0/aapt\" \"$ANDROID_SDK_ROOT/build-tools/34.0.0/apksigner\"\n"
+                "exit 0\n"
+            )
             manager.chmod(0o755)
             env = dict(os.environ, JAVA_HOME=str(root / "jdk"),
                        ANDROID_SDK_ROOT=str(root / "sdk"), ANDROID_SDK_LINK_GLOBAL="0")

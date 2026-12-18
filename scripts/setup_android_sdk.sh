@@ -59,8 +59,14 @@ export ANDROID_SDK_ROOT="$SDK_DIR"
 export PATH="$SDK_DIR/cmdline-tools/latest/bin:$SDK_DIR/platform-tools:$PATH"
 
 # 3. Lizenzen und Pakete
-"$SDKMANAGER" --licenses
+yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
 "$SDKMANAGER" --install "${PACKAGES[@]}" >/dev/null
+for package_path in "platform-tools/adb" "platforms/android-34/android.jar" "build-tools/34.0.0/aapt" "build-tools/34.0.0/apksigner"; do
+  if [ ! -e "$SDK_DIR/$package_path" ]; then
+    log "Android-SDK-Paket fehlt nach der Installation: $package_path" >&2
+    exit 4
+  fi
+done
 log "Installiert: $(printf '%s ' "${PACKAGES[@]}")"
 
 # 4. Gradle findet das SDK auch ohne Umgebungsvariablen

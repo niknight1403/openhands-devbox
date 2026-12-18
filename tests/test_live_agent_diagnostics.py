@@ -38,6 +38,18 @@ class LiveDiagnosticsTest(unittest.TestCase):
         self.assertIn("rate_limit", output)
         self.assertNotIn("private-marker", output)
 
+    def test_payment_required_is_retryable_without_secret_output(self):
+        code, output = self.run_case(["Error code: 402 private-credit-marker"])
+        self.assertEqual(code, 3)
+        self.assertIn("payment_required", output)
+        self.assertNotIn("private-credit-marker", output)
+
+    def test_missing_tool_call_is_retryable(self):
+        code, output = self.run_case(["tool calling unsupported private-marker"])
+        self.assertEqual(code, 3)
+        self.assertIn("tool_calling", output)
+        self.assertNotIn("private-marker", output)
+
     def test_unknown_or_mixed_errors_fail_without_retry(self):
         for errors in (["unexpected crash"], ["RateLimitError", "unexpected crash"],
                        ["RateLimitError", "BadRequestError"]):

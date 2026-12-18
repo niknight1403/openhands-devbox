@@ -7,11 +7,12 @@ from pathlib import Path
 PATTERNS = {
     "cache_parameter": r"prompt_cache_(?:key|retention).{0,120}(?:unsupported|unknown|invalid)|(?:unsupported|unknown|invalid).{0,120}prompt_cache_",
     "bad_request": r"BadRequestError|HTTP[/ 1.]*400|Error code: 400",
-    "rate_limit": r"RateLimitError|rate.limit|Error code: 429",
+    "rate_limit": r"RateLimitError|rate[ ._-]*limit|Error code: 429|HTTP[/ 1.]*429",
+    "payment_required": r"Error code: 402|HTTP[/ 1.]*402|Payment Required|no credits remaining|insufficient credits",
     "authentication": r"AuthenticationError|Error code: 401",
     "unavailable": r"ServiceUnavailableError|Error code: 50[234]",
     "timeout": r"TimeoutError|timed out",
-    "tool_validation": r"tool.{0,60}(?:validation|invalid|failed)|ValidationError",
+    "tool_calling": r"tool.{0,80}(?:not supported|unsupported|validation|invalid|failed|missing)|function call.{0,50}(?:not supported|invalid|failed)",
     "context_limit": r"ContextWindowExceededError|context length",
 }
 KINDS = {
@@ -58,7 +59,8 @@ def summarize(state_file: Path, log_file: Path, base: Path) -> int:
     print("Agent event counts:", json.dumps(counts, sort_keys=True))
     print("Diagnostic categories:", ", ".join(sorted(categories)) or "none detected")
     if counts["ConversationErrorEvent"] or counts["AgentErrorEvent"]:
-        if not unclassified_errors and error_categories and error_categories <= {"rate_limit", "unavailable", "timeout"}:
+        retryable = {"rate_limit", "payment_required", "unavailable", "timeout", "tool_calling"}
+        if not unclassified_errors and error_categories and error_categories <= retryable:
             return 3
         return 1
     return 0
